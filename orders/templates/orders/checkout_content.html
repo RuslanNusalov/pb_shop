@@ -355,7 +355,6 @@
     </div>
 </main>
 
-<!-- ИСПРАВЛЕНИЕ 1: IIFE вместо DOMContentLoaded для совместимости с HTMX -->
 <script>
     (function() {
         console.log("DaData API key:", "{{ dadata_api_key|escapejs }}");
@@ -386,7 +385,7 @@
 
         initPhoneMasks();
         document.body.addEventListener('htmx:load', initPhoneMasks);
-        
+
         // ==========================================
         // 2. ОСНОВНАЯ ЛОГИКА ФОРМЫ
         // ==========================================
@@ -517,10 +516,9 @@
         }
 
         // ==========================================
-        // 3. АВТОДОПОЛНЕНИЕ DADATA (100% БЕЗОПАСНОЕ)
+        // 3. АВТОДОПОЛНЕНИЕ DADATA
         // ==========================================
         function initDaData() {
-            // 🛡️ Если jQuery ещё не загрузился, ждём 100мс и пробуем снова
             if (typeof jQuery === 'undefined') {
                 setTimeout(initDaData, 100);
                 return;
@@ -537,7 +535,6 @@
                 return;
             }
             
-            // Используем полное слово jQuery вместо $, чтобы избежать конфликтов
             const $cityInput = jQuery("#ozon_city");
             if ($cityInput.length === 0 || $cityInput.data('dadata-initialized')) return;
             
@@ -581,7 +578,6 @@
             console.log("✅ DaData инициализирован для #ozon_city");
         }
         
-        // 🛡️ БЕЗОПАСНЫЙ ЗАПУСК: не используем $(document).ready() напрямую!
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', function() {
                 setTimeout(initDaData, 50);

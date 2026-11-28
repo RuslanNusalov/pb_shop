@@ -25,38 +25,4 @@
             </label>
         {% endfor %}
     </div>
-    
-    <script>
-        (function() {
-            // 1. ВОССТАНОВЛЕНИЕ ВЫБОРА: читаем ID из скрытого поля формы
-            const hiddenPointId = document.querySelector('input[name="ozon_point_id"]')?.value;
-            
-            if (hiddenPointId) {
-                const radio = document.querySelector(`input[name="ozon_point_radio"][value="${hiddenPointId}"]`);
-                if (radio) {
-                    radio.checked = true;
-                    const label = radio.closest('.pvz-item');
-                    if (label) {
-                        label.classList.remove('border-gray-200', 'bg-white');
-                        label.classList.add('border-black', 'bg-blue-50');
-                    }
-                }
-            }
-
-            // 2. ВИЗУАЛЬНОЕ ВЫДЕЛЕНИЕ при клике (дублируем логику HTMX для мгновенного отклика)
-            document.querySelectorAll('input[name="ozon_point_radio"]').forEach(radio => {
-                radio.addEventListener('change', function() {
-                    document.querySelectorAll('.pvz-item').forEach(item => {
-                        item.classList.remove('border-black', 'bg-blue-50');
-                        item.classList.add('border-gray-200', 'bg-white');
-                    });
-                    const selectedLabel = this.closest('.pvz-item');
-                    if (selectedLabel) {
-                        selectedLabel.classList.remove('border-gray-200', 'bg-white');
-                        selectedLabel.classList.add('border-black', 'bg-blue-50');
-                    }
-                });
-            });
-        })();
-    </script>
 {% endif %}
