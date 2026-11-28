@@ -17,4 +17,5 @@ urlpatterns = [
         # Ozon HTMX маршруты
     path('ozon/pvz/', views.ozon_pvz_list, name='ozon_pvz_list'),
     path('ozon/checkout/', views.ozon_delivery_checkout, name='ozon_delivery_checkout'),
+    path('temp/clear-cache/', views.temp_clear_cache, name='temp_clear_cache'),
 ]
