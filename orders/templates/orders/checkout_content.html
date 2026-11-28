@@ -516,7 +516,7 @@
         }
 
         // ==========================================
-        // 3. АВТОДОПОЛНЕНИЕ DADATA (С ЗАЩИТОЙ ОТ ОШИБКИ $)
+        // 3. АВТОДОПОЛНЕНИЕ DADATA (100% БЕЗОПАСНОЕ)
         // ==========================================
         function initDaData() {
             // 🛡️ Если jQuery ещё не загрузился, ждём 100мс и пробуем снова
@@ -536,7 +536,8 @@
                 return;
             }
             
-            const $cityInput = $("#ozon_city");
+            // Используем полное слово jQuery вместо $, чтобы избежать конфликтов
+            const $cityInput = jQuery("#ozon_city");
             if ($cityInput.length === 0 || $cityInput.data('dadata-initialized')) return;
             
             $cityInput.suggestions({
@@ -556,7 +557,7 @@
                     const street = suggestion.data.street || '';
                     const house = suggestion.data.house || '';
                     if (street || house) {
-                        $("#ozon_street").val((street + (house ? ', д. ' + house : '')).trim());
+                        jQuery("#ozon_street").val((street + (house ? ', д. ' + house : '')).trim());
                     }
                     
                     setTimeout(function() {
@@ -579,8 +580,18 @@
             console.log("✅ DaData инициализирован для #ozon_city");
         }
         
-        $(document).ready(initDaData);
-        document.body.addEventListener('htmx:load', function() { setTimeout(initDaData, 100); });
+        // 🛡️ БЕЗОПАСНЫЙ ЗАПУСК: не используем $(document).ready() напрямую!
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function() {
+                setTimeout(initDaData, 50);
+            });
+        } else {
+            setTimeout(initDaData, 50);
+        }
+        
+        document.body.addEventListener('htmx:load', function() { 
+            setTimeout(initDaData, 100); 
+        });
 
     })();
 </script>
