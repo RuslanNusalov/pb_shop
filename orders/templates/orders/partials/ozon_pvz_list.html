@@ -1,28 +1,12 @@
 {% if not pvz_list %}
-    <p class="text-gray-500 text-sm text-center py-4">ПВЗ не найдены. Попробуйте уточнить город.</p>
+    <p class="text-gray-500 text-sm text-center py-4">
+        {% if street_q %}По улице «{{ street_q }}» пунктов не найдено — попробуйте изменить запрос.{% else %}ПВЗ не найдены. Уточните город.{% endif %}
+    </p>
 {% else %}
-    <div class="space-y-2 max-h-96 overflow-y-auto pr-2 custom-scrollbar">
-        <p class="text-xs text-gray-600 mb-2 font-medium">Найдено {{ pvz_list|length }} пунктов. Выберите удобный:</p>
-        
-        {% for pvz in pvz_list %}
-            <label class="pvz-item flex items-start p-3 border-2 border-gray-200 rounded-sm cursor-pointer hover:border-black transition bg-white">
-                <input type="radio" 
-                       name="ozon_point_radio" 
-                       value="{{ pvz.id }}" 
-                       class="mt-1 mr-3 h-4 w-4 text-black border-black focus:ring-0"
-                       hx-get="{% url 'orders:ozon_delivery_checkout' %}"
-                       hx-target="#ozon-delivery-cost-block"
-                       hx-swap="innerHTML"
-                       hx-include="#ozon_city, #ozon_phone"
-                       hx-vals='{"map_point_id": "{{ pvz.id }}"}'>
-                <div class="text-sm flex-1">
-                    <div class="font-medium text-black">{{ pvz.name|default:"Пункт выдачи" }}</div>
-                    <div class="text-gray-600 text-xs mt-1">📍 {{ pvz.address }}</div>
-                    {% if pvz.timetable %}
-                    <div class="text-gray-500 text-xs mt-1">🕐 {{ pvz.timetable }}</div>
-                    {% endif %}
-                </div>
-            </label>
-        {% endfor %}
+    <p class="text-xs text-gray-600 mb-2 font-medium">
+        {% if street_q %}Найдено {{ total_found }} из {{ total_city }} ПВЗ по запросу «{{ street_q }}»{% else %}Всего в городе {{ total_city }} ПВЗ{% endif %}
+    </p>
+    <div id="pvz-rows" class="space-y-2 max-h-96 overflow-y-auto pr-2 custom-scrollbar">
+        {% include 'orders/partials/ozon_pvz_rows.html' %}
     </div>
 {% endif %}
