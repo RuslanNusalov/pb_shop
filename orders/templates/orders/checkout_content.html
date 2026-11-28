@@ -98,13 +98,7 @@
                                     id="ozon_street" 
                                     name="ozon_street" 
                                     placeholder="Например: Ленина 10"
-                                    class="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm focus:outline-none focus:border-black transition-colors"
-                                    hx-get="{% url 'orders:ozon_pvz_list' %}"
-                                    hx-trigger="keyup changed delay:400ms"
-                                    hx-target="#ozon-pvz-container"
-                                    hx-swap="innerHTML"
-                                    hx-indicator="#pvz-loading"
-                                    hx-include="#ozon_city, #ozon_phone, #ozon_street">
+                                    class="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm focus:outline-none focus:border-black transition-colors">
                                 <p class="text-xs text-gray-500 mt-1">💡 Фильтр по улице и дому — покажем ближайшие к адресу пункты</p>
                             </div>
 
@@ -393,8 +387,58 @@
         initPhoneMasks();
         document.body.addEventListener('htmx:load', initPhoneMasks);
 
+
         // ==========================================
-        // 2. ОСНОВНАЯ ЛОГИКА ФОРМЫ
+        // 2. ФИЛЬТРАЦИЯ ПВЗ ПО УЛИЦЕ НА ФРОНТЕ
+        // ==========================================
+        function filterPvzByStreet() {
+            const streetInput = document.getElementById('ozon_street');
+            if (!streetInput) return;
+            
+            const streetQuery = streetInput.value.trim().toLowerCase();
+            const pvzItems = document.querySelectorAll('.pvz-item');
+            
+            if (!streetQuery) {
+                // Если поле пустое — показываем все пункты
+                pvzItems.forEach(item => item.style.display = '');
+                return;
+            }
+            
+            // Нормализация: убираем служебные слова
+            function normalizeAddr(text) {
+                if (!text) return '';
+                text = text.toLowerCase().replace('ё', 'е');
+                const words = ['ул.', 'улица', 'пр.', 'проспект', 'пер.', 'переулок', 
+                             'ш.', 'шоссе', 'б-р', 'бульвар', 'наб.', 'набережная',
+                             'д.', 'дом', 'к.', 'корпус', 'стр.', 'строение'];
+                words.forEach(w => { text = text.replace(new RegExp(w, 'g'), ' '); });
+                return text.replace(/[^\w\d\s]/g, ' ').replace(/\s+/g, ' ').trim();
+            }
+            
+            const searchTokens = normalizeAddr(streetQuery).split(' ').filter(t => t);
+            
+            pvzItems.forEach(item => {
+                const addrText = item.textContent.toLowerCase();
+                const normAddr = normalizeAddr(addrText);
+                
+                // Проверяем, что все слова из запроса есть в адресе
+                const matches = searchTokens.every(token => normAddr.includes(token));
+                item.style.display = matches ? '' : 'none';
+            });
+        }
+        
+        // Слушатель ввода в поле улицы
+        const streetInput = document.getElementById('ozon_street');
+        if (streetInput) {
+            let debounceTimer;
+            streetInput.addEventListener('input', function() {
+                clearTimeout(debounceTimer);
+                debounceTimer = setTimeout(filterPvzByStreet, 300);
+            });
+        }
+
+        // ==========================================
+        // 3. ОСНОВНАЯ ЛОГИКА ФОРМЫ
         // ==========================================
         const form = document.getElementById('order-form');
         if (!form) return;
@@ -523,7 +567,7 @@
         }
 
         // ==========================================
-        // 3. АВТОДОПОЛНЕНИЕ DADATA (100% БЕЗОПАСНОЕ)
+        // 4. АВТОДОПОЛНЕНИЕ DADATA (100% БЕЗОПАСНОЕ)
         // ==========================================
         function initDaData() {
             // 🛡️ Если jQuery ещё не загрузился, ждём 100мс и пробуем снова

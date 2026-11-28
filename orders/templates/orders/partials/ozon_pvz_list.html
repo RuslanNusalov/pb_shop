@@ -59,4 +59,15 @@
             });
         })();
     </script>
+    <script>
+    // Применяем фильтр улицы после загрузки списка
+    (function() {
+        const streetInput = document.getElementById('ozon_street');
+        if (streetInput && streetInput.value.trim()) {
+            if (typeof filterPvzByStreet === 'function') {
+                setTimeout(filterPvzByStreet, 100);
+            }
+        }
+    })();
+    </script>
 {% endif %}
