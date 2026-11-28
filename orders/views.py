@@ -273,6 +273,7 @@ def ozon_pvz_list(request):
     raw_city = (request.GET.get('ozon_city') or '').strip()
     street_q = (request.GET.get('ozon_street') or '').strip()
     is_append = request.GET.get('append') == '1'
+    
     try:
         offset = max(int(request.GET.get('offset', 0)), 0)
     except ValueError:
@@ -281,17 +282,18 @@ def ozon_pvz_list(request):
     if not raw_city:
         return HttpResponse("<p class='text-gray-500 text-sm text-center py-4'>Введите город, чтобы увидеть пункты выдачи</p>")
 
-    # Если в поле города ввели полный адрес: "Москва, Ленина, 10"
-    city, street_from_city = raw_city, ''
-    if ',' in raw_city:
-        parts = [p.strip() for p in raw_city.split(',') if p.strip()]
-        city = parts[0]
-        street_from_city = ' '.join(parts[1:])
-    if not street_q:
-        street_q = street_from_city
+    # Если в город ввели полный адрес через запятую
+    city = raw_city.split(',')[0].strip()
+    if not street_q and ',' in raw_city:
+        street_q = ','.join(raw_city.split(',')[1:]).strip()
 
+    # 🔍 ОТЛАДКА: смотрим, что реально пришло от HTMX
+    logger.info(f"🔍 PVZ запрос: city='{city}', street='{street_q}', offset={offset}")
+
+    # 1. Получаем или берем из кэша все ПВЗ города
     cache_key = f"apiship_pvz_ozonlog_{_norm(city)}"
     points = cache.get(cache_key)
+    
     if points is None:
         data = ApiShipClient().get_all_pvz(city=city, service="ozonlog")
         if 'error' in data:
@@ -299,38 +301,35 @@ def ozon_pvz_list(request):
         points = data.get('rows', [])
         cache.set(cache_key, points, 60 * 30)
 
-    # ── фильтрация по улице ──
-    tokens = [t for t in _norm(street_q).split() if t]
-    if tokens:
-        house_tokens = [t for t in tokens if t.isdigit()]
-        word_tokens = [t for t in tokens if not t.isdigit()]
-        scored = []
-        for p in points:
-            addr = _norm(f"{p.get('street') or ''} {p.get('address') or ''}")
-            house = _norm(str(p.get('house') or ''))
-            if word_tokens and not all(t in addr for t in word_tokens):
-                continue
-            score = 0
-            if word_tokens and all(t in _norm(p.get('street') or '') for t in word_tokens):
-                score += 10
-            if house_tokens and any(h == house for h in house_tokens):
-                score += 20
-            elif house_tokens and any(h in addr for h in house_tokens):
-                score += 5
-            scored.append((score, p))
-        scored.sort(key=lambda x: (-x[0], x[1].get('address') or ''))
-        filtered = [p for _, p in scored]
-    else:
-        filtered = sorted(points, key=lambda p: p.get('address') or '')
+    total_city_points = len(points)
 
-    total_found = len(filtered)
-    page = filtered[offset:offset + PVZ_PAGE_SIZE]
+    # 2. Фильтрация по улице с использованием существующей _norm
+    if street_q:
+        search_tokens = _norm(street_q).split()
+        logger.info(f"🔍 Ищем токены: {search_tokens}")
+        
+        filtered_points = []
+        for p in points:
+            # Объединяем все поля адреса в одну строку
+            raw_addr = f"{p.get('street', '')} {p.get('address', '')} {p.get('house', '')}"
+            norm_addr = _norm(raw_addr)
+            
+            # Проверяем, что ВСЕ слова из запроса есть в адресе
+            if all(token in norm_addr for token in search_tokens):
+                filtered_points.append(p)
+        
+        logger.info(f"🔍 Найдено пунктов по фильтру: {len(filtered_points)} из {total_city_points}")
+        points = filtered_points
+
+    # 3. Пагинация
+    total_found = len(points)
+    page = points[offset:offset + PVZ_PAGE_SIZE]
     next_offset = offset + len(page)
 
     context = {
         'pvz_list': page,
         'total_found': total_found,
-        'total_city': len(points),
+        'total_city': total_city_points,
         'city': city,
         'street_q': street_q,
         'next_offset': next_offset,
