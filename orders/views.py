@@ -267,7 +267,6 @@ def _norm(s):
     s = re.sub(r'\b(ул|улица|проспект|пр-т|пр|переулок|пер|шоссе|ш|бульвар|б-р|набережная|наб|дом|д|корпус|к|строение|стр)\b\.?', ' ', s)
     return re.sub(r'\s+', ' ', re.sub(r'[^\w\d\s]', ' ', s)).strip()
 
-
 @require_GET
 def ozon_pvz_list(request):
     raw_city = (request.GET.get('ozon_city') or '').strip()
@@ -287,9 +286,6 @@ def ozon_pvz_list(request):
     if not street_q and ',' in raw_city:
         street_q = ','.join(raw_city.split(',')[1:]).strip()
 
-    # 🔍 ОТЛАДКА: смотрим, что реально пришло от HTMX
-    logger.info(f"🔍 PVZ запрос: city='{city}', street='{street_q}', offset={offset}")
-
     # 1. Получаем или берем из кэша все ПВЗ города
     cache_key = f"apiship_pvz_ozonlog_{_norm(city)}"
     points = cache.get(cache_key)
@@ -303,22 +299,15 @@ def ozon_pvz_list(request):
 
     total_city_points = len(points)
 
-    # 2. Фильтрация по улице с использованием существующей _norm
+    # 2. Простая фильтрация по улице (если указана)
     if street_q:
         search_tokens = _norm(street_q).split()
-        logger.info(f"🔍 Ищем токены: {search_tokens}")
-        
         filtered_points = []
         for p in points:
-            # Объединяем все поля адреса в одну строку
             raw_addr = f"{p.get('street', '')} {p.get('address', '')} {p.get('house', '')}"
             norm_addr = _norm(raw_addr)
-            
-            # Проверяем, что ВСЕ слова из запроса есть в адресе
             if all(token in norm_addr for token in search_tokens):
                 filtered_points.append(p)
-        
-        logger.info(f"🔍 Найдено пунктов по фильтру: {len(filtered_points)} из {total_city_points}")
         points = filtered_points
 
     # 3. Пагинация
