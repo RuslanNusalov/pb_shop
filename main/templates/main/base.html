@@ -6,192 +6,67 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token }}">
     <title>{% block title %}Правый берег{% endblock %}</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
-    <script src="https://unpkg.com/imask"></script>
+
+    <!-- ========================================== -->
+    <!-- ✅ ТОЛЬКО СТИЛИ (CSS) В HEAD              -->
+    <!-- ========================================== -->
+    
+    <!-- 1. Стили DaData -->
+    <link href="https://cdn.jsdelivr.net/npm/suggestions-jquery@21.12.0/dist/css/suggestions.min.css" rel="stylesheet" />
+    
+    <!-- 2. Стили Swiper -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
+    
+    <!-- 3. Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
     <!-- ========================================== -->
     <!-- ✅ ИКОНКИ (FAVICON & PWA)                 -->
     <!-- ========================================== -->
-    
-    <!-- Основной фавикон для всех браузеров (Windows/legacy) -->
     <link rel="icon" href="{% static 'img/favicon.ico' %}" sizes="48x48" />
-
-    <!-- Векторная иконка для современных браузеров (Chrome/Safari) -->
     <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml" />
-
-    <!-- Иконка для Android / Chrome (96px) -->
     <link rel="icon" type="image/png" sizes="96x96" href="{% static 'img/favicon-96x96.png' %}" />
-
-    <!-- Иконка для iPhone / iPad (при добавлении на рабочий стол) -->
     <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}" />
-
-    <!-- Файл манифеста для Android (PWA) -->
     <link rel="manifest" href="{% static 'img/site.webmanifest' %}" />
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { height: 100%; margin: 0; padding: 0; overflow-x: hidden; }
+        body { font-family: 'Inter', sans-serif; display: flex; flex-direction: column; min-height: 100vh; line-height: 1.5; }
+        main, .main-content, .container { flex: 1; }
+        
+        .product-image { transition: transform 0.3s ease; }
+        .product-card:hover .product-image { transform: scale(1.05); }
+        .nav-link { position: relative; transition: all 0.3s ease; }
+        .nav-link:hover::after, .nav-link.active::after { content: ''; position: absolute; bottom: -2px; left: 0; width: 100%; height: 1px; background-color: black; }
 
-    {% comment %} <script>
-    // Авто-подстановка CSRF для всех HTMX POST-запросов
-    document.body.addEventListener('htmx:configRequest', (event) => {
-        event.detail.headers['X-CSRFToken'] = '{{ csrf_token }}';
-    });
-    </script> {% endcomment %}
-    
-<style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-    
-    /* 🔧 СБРОС СТИЛЕЙ */
-    *, *::before, *::after {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
-    }
+        .mobile-menu { transform: translateX(-100%); transition: transform 0.3s ease-in-out; }
+        .mobile-menu.open { transform: translateX(0); }
+        .hamburger { cursor: pointer; }
+        .hamburger span { display: block; width: 25px; height: 2px; background-color: black; margin: 5px 0; transition: 0.3s; }
+        .hamburger.active span:nth-child(1) { transform: rotate(-45deg) translate(-5px, 6px); }
+        .hamburger.active span:nth-child(2) { opacity: 0; }
+        .hamburger.active span:nth-child(3) { transform: rotate(45deg) translate(-5px, -6px); }
 
-    html, body {
-        height: 100%;
-        margin: 0;
-        padding: 0;
-        overflow-x: hidden;
-    }
-    
-    body {
-        font-family: 'Inter', sans-serif;
-        display: flex;
-        flex-direction: column;
-        min-height: 100vh;
-        line-height: 1.5;
-    }
+        .overlay { opacity: 0; visibility: hidden; transition: all 0.3s ease-in-out; }
+        .overlay.active { opacity: 1; visibility: visible; }
 
-    /* Растягиваем контент, чтобы прижать футер */
-    main, .main-content, .container {
-        flex: 1;
-    }
-    
-    /* Ваши существующие стили */
-    .product-image {
-        transition: transform 0.3s ease;
-    }
-    
-    .product-card:hover .product-image {
-        transform: scale(1.05);
-    }
-    
-    .nav-link {
-        position: relative;
-        transition: all 0.3s ease;
-    }
-    
-    .nav-link:hover::after,
-    .nav-link.active::after {
-        content: '';
-        position: absolute;
-        bottom: -2px;
-        left: 0;
-        width: 100%;
-        height: 1px;
-        background-color: black;
-    }
-
-    /* Mobile menu styles */
-    .mobile-menu {
-        transform: translateX(-100%);
-        transition: transform 0.3s ease-in-out;
-    }
-    
-    .mobile-menu.open {
-        transform: translateX(0);
-    }
-    
-    .hamburger {
-        cursor: pointer;
-    }
-    
-    .hamburger span {
-        display: block;
-        width: 25px;
-        height: 2px;
-        background-color: black;
-        margin: 5px 0;
-        transition: 0.3s;
-    }
-    
-    .hamburger.active span:nth-child(1) {
-        transform: rotate(-45deg) translate(-5px, 6px);
-    }
-    
-    .hamburger.active span:nth-child(2) {
-        opacity: 0;
-    }
-    
-    .hamburger.active span:nth-child(3) {
-        transform: rotate(45deg) translate(-5px, -6px);
-    }
-
-    /* Overlay */
-    .overlay {
-        opacity: 0;
-        visibility: hidden;
-        transition: all 0.3s ease-in-out;
-    }
-    
-    .overlay.active {
-        opacity: 1;
-        visibility: visible;
-    }
-
-    /* HTMX loading indicator */
-    .htmx-indicator {
-        opacity: 0;
-        transition: opacity 200ms ease-in;
-    }
-    .htmx-request .htmx-indicator {
-        opacity: 1;
-    }
-    .htmx-request.htmx-indicator {
-        opacity: 1;
-    }
-    /* === Стили для кнопок выбора размера === */
-    .size-radio {
-        position: absolute;
-        opacity: 0;
-        width: 1px;
-        height: 1px;
-        padding: 0;
-        margin: -1px;
-        overflow: hidden;
-        clip: rect(0, 0, 0, 0);
-        white-space: nowrap;
-        border: 0;
-    }
-
-    .size-label.selected {
-        background-color: #000 !important;
-        color: #fff !important;
-        border-color: #000 !important;
-    }
-
-    .size-label:has(.size-radio:disabled) {
-        opacity: 0.4;
-        cursor: not-allowed;
-        background-color: #f9fafb;
-    }
-    /* === Стили для dotted-input (редактирование профиля) === */
-    .dotted-input {
-        border: none;
-        border-bottom: 2px dotted #d1d5db;
-        background: transparent;
-        outline: none;
-        transition: border-color 0.3s ease;
-    }
-    .dotted-input:focus {
-        border-bottom-color: #374151;
-    }
-    .dotted-input::placeholder {
-        color: #6b7280;
-        font-weight: 500;
-    }
-</style>
-
+        .htmx-indicator { opacity: 0; transition: opacity 200ms ease-in; }
+        .htmx-request .htmx-indicator { opacity: 1; }
+        .htmx-request.htmx-indicator { opacity: 1; }
+        
+        .size-radio { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+        .size-label.selected { background-color: #000 !important; color: #fff !important; border-color: #000 !important; }
+        .size-label:has(.size-radio:disabled) { opacity: 0.4; cursor: not-allowed; background-color: #f9fafb; }
+        
+        .dotted-input { border: none; border-bottom: 2px dotted #d1d5db; background: transparent; outline: none; transition: border-color 0.3s ease; }
+        .dotted-input:focus { border-bottom-color: #374151; }
+        .dotted-input::placeholder { color: #6b7280; font-weight: 500; }
+    </style>
 </head>
+
 <body class="bg-white">
     <!-- Mobile Menu Overlay -->
     <div id="overlay" class="overlay fixed inset-0 bg-black bg-opacity-50 z-40 md:hidden"></div>
@@ -200,320 +75,203 @@
     <div id="mobileMenu" class="mobile-menu fixed top-0 left-0 w-80 h-full bg-white z-50 md:hidden shadow-lg">
         <div class="p-6">
             <div class="flex justify-between items-center mb-8">
-                <h2 class="text-lg font-bold tracking-tight text-left">
-                    ПРАВЫЙ БЕРЕГ <br>
-                </h2>
-                <button id="closeMenu" class="hamburger active">
-                    <span></span>
-                    <span></span>
-                    <span></span>
-                </button>
+                <h2 class="text-lg font-bold tracking-tight text-left">ПРАВЫЙ БЕРЕГ <br></h2>
+                <button id="closeMenu" class="hamburger active"><span></span><span></span><span></span></button>
             </div>
-            
             <nav class="space-y-6">
-                <a href="{% url 'main:index' %}" 
-                   hx-get="{% url 'main:index' %}" 
-                   hx-target="#main-content" 
-                   hx-push-url="true"
-                   class="mobile-nav-link block text-lg font-medium text-gray-900 hover:text-gray-700 py-2 border-b border-gray-200">
-                   ГЛАВНАЯ
-                </a>
+                <a href="{% url 'main:index' %}" hx-get="{% url 'main:index' %}" hx-target="#main-content" hx-push-url="true" class="mobile-nav-link block text-lg font-medium text-gray-900 hover:text-gray-700 py-2 border-b border-gray-200">ГЛАВНАЯ</a>
                 {% for category in categories %}
-                <a href="{% url 'main:catalog' category.slug %}" 
-                   hx-get="{% url 'main:catalog' category.slug %}" 
-                   hx-target="#main-content" 
-                   hx-push-url="true"
-                   class="mobile-nav-link block text-lg font-medium text-gray-900 hover:text-gray-700 py-2 border-b border-gray-200 {% if current_category == category.slug %}active{% endif %}">
-                   {{ category.name|upper }}
-                </a>
+                <a href="{% url 'main:catalog' category.slug %}" hx-get="{% url 'main:catalog' category.slug %}" hx-target="#main-content" hx-push-url="true" class="mobile-nav-link block text-lg font-medium text-gray-900 hover:text-gray-700 py-2 border-b border-gray-200 {% if current_category == category.slug %}active{% endif %}">{{ category.name|upper }}</a>
                 {% endfor %}
             </nav>
-            
             <div class="mt-8 space-y-4">
-                <a href="{% url 'main:catalog_all' %}?show_search=true"
-                    hx-get="{% url 'main:catalog_all' %}?show_search=true"
-                    hx-target="#main-content"
-                    hx-swap="innerHTML"
-                    class="block text-sm font-medium text-gray-900 hover:text-gray-700 py-2">
-                    ПОИСК
-                </a>
-                <a href="{% url 'users:profile' %}" 
-                hx-get="{% url 'users:profile' %}" 
-                hx-target="#main-content" 
-                hx-push-url="true"
-                class="text-sm font-medium text-gray-900 uppercase hover:text-gray-600">
-                    ЛИЧНЫЙ КАБИНЕТ
-                </a>
-                <!-- ❤️ ИЗБРАННОЕ (Mobile) -->
-                <a href="{% url 'wishlist:list' %}" 
-                hx-get="{% url 'wishlist:list' %}" 
-                hx-target="#main-content" 
-                hx-push-url="true"
-                id="wishlist-link-mobile"
-                class="block text-sm font-medium text-gray-900 hover:text-gray-700 py-2">
-                    ИЗБРАННОE (<span class="wishlist-count-mobile">{{ wishlist_count|default:0 }}</span>)
-                </a>
+                <a href="{% url 'main:catalog_all' %}?show_search=true" hx-get="{% url 'main:catalog_all' %}?show_search=true" hx-target="#main-content" hx-swap="innerHTML" class="block text-sm font-medium text-gray-900 hover:text-gray-700 py-2">ПОИСК</a>
+                <a href="{% url 'users:profile' %}" hx-get="{% url 'users:profile' %}" hx-target="#main-content" hx-push-url="true" class="text-sm font-medium text-gray-900 uppercase hover:text-gray-600">ЛИЧНЫЙ КАБИНЕТ</a>
+                <a href="{% url 'wishlist:list' %}" hx-get="{% url 'wishlist:list' %}" hx-target="#main-content" hx-push-url="true" id="wishlist-link-mobile" class="block text-sm font-medium text-gray-900 hover:text-gray-700 py-2">ИЗБРАННОE (<span class="wishlist-count-mobile">{{ wishlist_count|default:0 }}</span>)</a>
                 <a href="#" id="mobileCart" class="block text-sm font-medium text-gray-900 hover:text-gray-700 py-2">КОРЗИНА (0)</a>
             </div>
         </div>
     </div>
 
-<!-- Header с правильным мобильным меню -->
-<header class="sticky top-0 z-50 w-full bg-white border-b border-gray-100 shadow-sm">
-    <div class="mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex justify-between items-center h-16">
-            
-            <!-- ЛОГОТИП -->
-            <div class="flex-shrink-0">
-                <a href="{% url 'main:index' %}" 
-                   hx-get="{% url 'main:index' %}" 
-                   hx-target="#main-content" 
-                   hx-push-url="true">
-                    <h1 class="text-sm sm:text-lg font-black tracking-tighter text-gray-900">
-                        ПРАВЫЙ БЕРЕГ
-                    </h1>
-                </a>
-            </div>
-
-            <!-- ДЕСКТОПНЫЕ ЭЛЕМЕНТЫ (скрыты на мобильных) -->
-            <div class="hidden md:flex items-center space-x-8">
-                <!-- КАТАЛОГ с выпадающим меню -->
-                <div class="relative group">
-                    <button class="text-sm font-bold text-gray-900 hover:text-gray-700 transition-colors flex items-center gap-1 focus:outline-none">
-                        КАТАЛОГ
-                        <svg class="w-4 h-4 transition-transform group-hover:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-                        </svg>
-                    </button>
-                    
-                    <div class="absolute top-full left-0 mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 transform group-hover:translate-y-0 translate-y-2">
-                        <div class="py-2">
-                            {% for category in categories %}
-                            <a href="{% url 'main:catalog' category.slug %}" 
-                               hx-get="{% url 'main:catalog' category.slug %}" 
-                               hx-target="#main-content" 
-                               hx-push-url="true"
-                               class="block px-4 py-3 text-sm font-medium text-gray-700 hover:bg-gray-100 hover:text-black transition-colors {% if current_category == category.slug %}bg-gray-50 text-black{% endif %}">
-                                {{ category.name | upper }}
-                            </a>
-                            {% endfor %}
+    <!-- Header -->
+    <header class="sticky top-0 z-50 w-full bg-white border-b border-gray-100 shadow-sm">
+        <div class="mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <div class="flex-shrink-0">
+                    <a href="{% url 'main:index' %}" hx-get="{% url 'main:index' %}" hx-target="#main-content" hx-push-url="true">
+                        <h1 class="text-sm sm:text-lg font-black tracking-tighter text-gray-900">ПРАВЫЙ БЕРЕГ</h1>
+                    </a>
+                </div>
+                <div class="hidden md:flex items-center space-x-8">
+                    <div class="relative group">
+                        <button class="text-sm font-bold text-gray-900 hover:text-gray-700 transition-colors flex items-center gap-1 focus:outline-none">
+                            КАТАЛОГ
+                            <svg class="w-4 h-4 transition-transform group-hover:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                        <div class="absolute top-full left-0 mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 transform group-hover:translate-y-0 translate-y-2">
+                            <div class="py-2">
+                                {% for category in categories %}
+                                <a href="{% url 'main:catalog' category.slug %}" hx-get="{% url 'main:catalog' category.slug %}" hx-target="#main-content" hx-push-url="true" class="block px-4 py-3 text-sm font-medium text-gray-700 hover:bg-gray-100 hover:text-black transition-colors {% if current_category == category.slug %}bg-gray-50 text-black{% endif %}">{{ category.name | upper }}</a>
+                                {% endfor %}
+                            </div>
                         </div>
                     </div>
+                    <div class="relative" id="mobile-search-wrapper">
+                        <button id="mobile-search-toggle" hx-get="{% url 'main:catalog_all' %}?show_search=true" hx-target="#mobile-search-wrapper" hx-swap="innerHTML" class="text-sm font-medium text-gray-900 uppercase hover:text-gray-600 transition-colors">ПОИСК</button>
+                    </div>
+                    <a href="{% url 'users:profile' %}" hx-get="{% url 'users:profile' %}" hx-target="#main-content" hx-push-url="true" class="text-sm font-medium text-gray-900 uppercase hover:text-gray-600 transition-colors">ЛИЧНЫЙ КАБИНЕТ</a>
+                    <a href="{% url 'wishlist:list' %}" hx-get="{% url 'wishlist:list' %}" hx-target="#main-content" hx-push-url="true" id="wishlist-link-desktop" class="text-sm font-medium text-gray-900 hover:text-gray-600 transition-colors relative">ИЗБРАННОЕ (<span id="wishlist-count">{{ wishlist_count|default:0 }}</span>)</a>
+                    <a href="#" id="desktopCart" class="text-sm font-medium text-gray-900 hover:text-gray-700 transition-colors">КОРЗИНА (<span id="desktop-cart-count">0</span>)</a>
                 </div>
-
-                <!-- ПОИСК -->
-                <div class="relative" id="mobile-search-wrapper">
-                    <button id="mobile-search-toggle" 
-                            hx-get="{% url 'main:catalog_all' %}?show_search=true" 
-                            hx-target="#mobile-search-wrapper" 
-                            hx-swap="innerHTML"
-                            class="text-sm font-medium text-gray-900 uppercase hover:text-gray-600 transition-colors">
-                        ПОИСК
+                <div class="md:hidden flex items-center space-x-4">
+                    <a href="#" id="mobileCartHeader" class="text-xs font-medium text-gray-900">КОРЗИНА (<span id="mobile-cart-count">0</span>)</a>
+                    <button id="menuToggle" class="flex flex-col gap-1.5 p-2 focus:outline-none">
+                        <span class="block w-6 h-0.5 bg-gray-900 transition-transform"></span>
+                        <span class="block w-6 h-0.5 bg-gray-900 transition-transform"></span>
+                        <span class="block w-6 h-0.5 bg-gray-900 transition-transform"></span>
                     </button>
                 </div>
-
-                <!-- ЛИЧНЫЙ КАБИНЕТ -->
-                <a href="{% url 'users:profile' %}" 
-                   hx-get="{% url 'users:profile' %}" 
-                   hx-target="#main-content" 
-                   hx-push-url="true"
-                   class="text-sm font-medium text-gray-900 uppercase hover:text-gray-600 transition-colors">
-                    ЛИЧНЫЙ КАБИНЕТ
-                </a>
-
-                <!-- ИЗБРАННОЕ -->
-                <a href="{% url 'wishlist:list' %}" 
-                   hx-get="{% url 'wishlist:list' %}" 
-                   hx-target="#main-content" 
-                   hx-push-url="true"
-                   id="wishlist-link-desktop"
-                   class="text-sm font-medium text-gray-900 hover:text-gray-600 transition-colors relative">
-                    ИЗБРАННОЕ (<span id="wishlist-count">{{ wishlist_count|default:0 }}</span>)
-                </a>
-
-                <!-- КОРЗИНА -->
-                <a href="#" id="desktopCart" class="text-sm font-medium text-gray-900 hover:text-gray-700 transition-colors">
-                    КОРЗИНА (<span id="desktop-cart-count">0</span>)
-                </a>
-            </div>
-
-            <!-- МОБИЛЬНЫЕ ЭЛЕМЕНТЫ (видны только на мобильных) -->
-            <div class="md:hidden flex items-center space-x-4">
-                <!-- КОРЗИНА (мобильная) -->
-                <a href="#" id="mobileCartHeader" class="text-xs font-medium text-gray-900">
-                    КОРЗИНА (<span id="mobile-cart-count">0</span>)
-                </a>
-
-                <!-- БУРГЕР -->
-                <button id="menuToggle" class="flex flex-col gap-1.5 p-2 focus:outline-none">
-                    <span class="block w-6 h-0.5 bg-gray-900 transition-transform"></span>
-                    <span class="block w-6 h-0.5 bg-gray-900 transition-transform"></span>
-                    <span class="block w-6 h-0.5 bg-gray-900 transition-transform"></span>
-                </button>
             </div>
         </div>
-    </div>
-
-    <!-- МОБИЛЬНОЕ МЕНЮ (выпадает при клике на бургер) -->
-    <div id="mobile-menu" class="hidden md:hidden border-t border-gray-200 bg-white shadow-lg">
-        <div class="px-4 py-4 space-y-2">
-            
-            <!-- КАТАЛОГ (мобильный, раскрывающийся) -->
-            <div>
-                <button id="mobile-catalog-btn" class="flex items-center justify-between w-full text-sm font-bold text-gray-900 py-3 border-b border-gray-100">
-                    КАТАЛОГ
-                    <svg class="w-4 h-4 transition-transform" id="mobile-catalog-arrow" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-                    </svg>
-                </button>
-                
-                <div id="mobile-catalog-menu" class="hidden pl-4 space-y-1 mt-2">
-                    {% for category in categories %}
-                    <a href="{% url 'main:catalog' category.slug %}" 
-                       hx-get="{% url 'main:catalog' category.slug %}" 
-                       hx-target="#main-content" 
-                       hx-push-url="true"
-                       class="block text-sm text-gray-700 hover:text-black py-2 {% if current_category == category.slug %}font-bold text-black{% endif %}">
-                        {{ category.name | upper }}
-                    </a>
-                    {% endfor %}
+        <div id="mobile-menu" class="hidden md:hidden border-t border-gray-200 bg-white shadow-lg">
+            <div class="px-4 py-4 space-y-2">
+                <div>
+                    <button id="mobile-catalog-btn" class="flex items-center justify-between w-full text-sm font-bold text-gray-900 py-3 border-b border-gray-100">
+                        КАТАЛОГ
+                        <svg class="w-4 h-4 transition-transform" id="mobile-catalog-arrow" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                    <div id="mobile-catalog-menu" class="hidden pl-4 space-y-1 mt-2">
+                        {% for category in categories %}
+                        <a href="{% url 'main:catalog' category.slug %}" hx-get="{% url 'main:catalog' category.slug %}" hx-target="#main-content" hx-push-url="true" class="block text-sm text-gray-700 hover:text-black py-2 {% if current_category == category.slug %}font-bold text-black{% endif %}">{{ category.name | upper }}</a>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="border-t border-gray-100 pt-3 space-y-2">
+                    <button hx-get="{% url 'main:catalog_all' %}?show_search=true" hx-target="#mobile-search-wrapper" hx-swap="innerHTML" class="block w-full text-left text-sm font-medium text-gray-900 py-2">ПОИСК</button>
+                    <a href="{% url 'users:profile' %}" hx-get="{% url 'users:profile' %}" hx-target="#main-content" hx-push-url="true" class="block text-sm font-medium text-gray-900 py-2">ЛИЧНЫЙ КАБИНЕТ</a>
+                    <a href="{% url 'wishlist:list' %}" hx-get="{% url 'wishlist:list' %}" hx-target="#main-content" hx-push-url="true" class="block text-sm font-medium text-gray-900 py-2">ИЗБРАННОЕ ({{ wishlist_count|default:0 }})</a>
                 </div>
             </div>
-
-            <!-- Остальные пункты (мобильные) -->
-            <div class="border-t border-gray-100 pt-3 space-y-2">
-                <button hx-get="{% url 'main:catalog_all' %}?show_search=true" 
-                        hx-target="#mobile-search-wrapper" 
-                        hx-swap="innerHTML"
-                        class="block w-full text-left text-sm font-medium text-gray-900 py-2">
-                    ПОИСК
-                </button>
-                
-                <a href="{% url 'users:profile' %}" 
-                   hx-get="{% url 'users:profile' %}" 
-                   hx-target="#main-content" 
-                   hx-push-url="true"
-                   class="block text-sm font-medium text-gray-900 py-2">
-                    ЛИЧНЫЙ КАБИНЕТ
-                </a>
-                
-                <a href="{% url 'wishlist:list' %}" 
-                   hx-get="{% url 'wishlist:list' %}" 
-                   hx-target="#main-content" 
-                   hx-push-url="true"
-                   class="block text-sm font-medium text-gray-900 py-2">
-                    ИЗБРАННОЕ ({{ wishlist_count|default:0 }})
-                </a>
-            </div>
         </div>
-    </div>
-</header>
+    </header>
 
-<div id="cart-container"></div>
-
-    <!-- Loading Indicator -->
+    <div id="cart-container"></div>
     <div class="htmx-indicator fixed top-0 left-0 w-full h-1 bg-black z-50"></div>
-    <!-- Main Content -->
+    
     <div id="main-content">
-        {% block content %} 
-        <!-- Default home content -->
-        {% comment %} <main class="mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            <div class="text-center py-20">
-                <h2 class="text-4xl font-bold tracking-tight text-gray-900 mb-4">
-                    ПРАВЫЙ БЕРЕГ
-                </h2>
-                <p class="text-lg text-gray-600 mb-8">
-                    Выберите категорию
-                </p>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-2xl mx-auto">
-                    {% for category in categories %}
-                    <a href="{% url 'main:catalog' category.slug %}" 
-                       hx-get="{% url 'main:catalog' category.slug %}" 
-                       hx-target="#main-content" 
-                       hx-push-url="true"
-                       class="block p-8 border border-gray-200 hover:border-gray-300 transition-colors">
-                        <h3 class="text-xl font-bold">{{ category.name }}</h3>
-                    </a>
-                    {% endfor %}
-                </div>
-            </div>
-        </main> {% endcomment %}
-        {% endblock %}
+        {% block content %}{% endblock %}
     </div>
 
-    <!-- === ГЛОБАЛЬНЫЙ СКРИПТ (вставь перед </body> в base.html) === -->
+    <!-- Footer -->
+    <footer class="bg-black text-white pt-12 pb-8 mt-auto">
+        <div class="container mx-auto px-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-10 mb-8">
+                <div class="space-y-6 text-sm text-gray-400">
+                    <div>
+                        <h4 class="font-bold text-white mb-2 tracking-wider">САНКТ-ПЕТЕРБУРГ</h4>
+                        <p class="mb-1">ШЛИССЕЛЬБУРГСКИЙ ПРОСПЕКТ, 12</p>
+                        <a href="tel:+79626940047" class="block hover:text-white transition-colors font-medium">+7 (962) 694-00-47</a>
+                        <a href="mailto:spbpb@bk.ru" class="block hover:text-white transition-colors">spbpb@bk.ru</a>
+                    </div>
+                </div>
+                <div class="flex flex-col items-center justify-center text-center space-y-4">
+                    <div class="flex gap-4">
+                        <a href="https://t.me/pb_wear" target="_blank" class="text-gray-400 hover:text-white transition-colors">
+                            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
+                        </a>
+                        <a href="https://www.youtube.com/@zadviguhy" target="_blank" class="text-gray-400 hover:text-white transition-colors">
+                            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg>
+                        </a>
+                        <a href="https://vk.com/pravber_spb" target="_blank" class="text-gray-400 hover:text-white transition-colors">
+                            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M15.684 0H8.316C1.592 0 0 1.592 0 8.316v7.368C0 22.408 1.592 24 8.316 24h7.368C22.408 24 24 22.408 24 15.684V8.316C24 1.592 22.408 0 15.684 0zm3.692 17.123h-1.744c-.66 0-.862-.525-2.049-1.714-1.033-1.033-1.49-1.135-1.744-1.135-.356 0-.458.102-.458.593v1.575c0 .424-.135.678-1.253.678-1.846 0-3.896-1.12-5.316-3.202-2.146-3.008-2.74-4.97-2.74-5.395 0-.254.102-.491.593-.491h1.744c.44 0 .61.203.78.678.847 2.49 2.27 4.675 2.862 4.675.22 0 .322-.102.322-.66V9.721c-.068-1.186-.695-1.287-.695-1.71 0-.204.17-.407.44-.407h2.744c.373 0 .508.203.508.643v3.473c0 .372.17.508.271.508.22 0 .407-.136.814-.542 1.27-1.405 2.17-3.557 2.17-3.557.119-.254.305-.491.745-.491h1.744c.525 0 .644.27.525.643-.22 1.017-2.354 4.031-2.354 4.031-.186.305-.254.44 0 .78.186.254.796.779 1.203 1.253.745.847 1.32 1.558 1.473 2.049.17.475-.085.717-.576.717z"/></svg>
+                        </a>
+                        <a href="https://web.max.ru/-72706775980636" target="_blank" class="text-gray-400 hover:text-white transition-colors" aria-label="Написать в Max">
+                            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg>
+                        </a>
+                    </div>
+                    <p class="text-xs text-gray-500 tracking-wide">© ПРАВЫЙ БЕРЕГ 2026. ВСЕ ПРАВА ЗАЩИЩЕНЫ.</p>
+                </div>
+                <div class="space-y-6 text-sm text-right md:text-right">
+                    <div class="space-y-2">
+                        <a href="{% url 'main:public_offer' %}" class="block text-gray-400 hover:text-white transition-colors tracking-wide">ПУБЛИЧНАЯ ОФЕРТА</a>
+                        <a href="{% url 'main:privacy_policy' %}" class="block text-gray-400 hover:text-white transition-colors tracking-wide">ПОЛИТИКА КОНФИДЕНЦИАЛЬНОСТИ</a>
+                    </div>
+                    <div class="space-y-2 pt-4 border-t border-gray-800 md:border-t-0 md:pt-0">
+                        <a href="https://www.ozon.ru/brand/pravyy-bereg-100261208/" target="_blank" rel="noopener noreferrer" class="block font-bold tracking-wider hover:text-blue-400 transition-colors uppercase">Купить на Ozon</a>
+                        <a href="https://www.wildberries.ru/brands/praviy-bereg/" target="_blank" rel="noopener noreferrer" class="block font-bold tracking-wider hover:text-purple-400 transition-colors uppercase">Купить на Wildberries</a>
+                    </div>
+                </div>
+            </div>
+            <div class="border-t border-gray-800 pt-6 text-center text-xs text-gray-600">Дизайн и разработка: NRT.Digital</div>
+        </div>
+    </footer>
+
+    <!-- ========================================== -->
+    <!-- ✅ ВСЕ СКРИПТЫ СТРОГО В КОНЦЕ <body>      -->
+    <!-- ========================================== -->
+    
+    <!-- 1. jQuery (ОБЯЗАТЕЛЬНО ПЕРВЫМ!) -->
+    <script src="https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js"></script>
+    
+    <!-- 2. Плагин DaData (зависит от jQuery) -->
+    <script src="https://cdn.jsdelivr.net/npm/suggestions-jquery@21.12.0/dist/js/jquery.suggestions.min.js"></script>
+    
+    <!-- 3. HTMX -->
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    
+    <!-- 4. IMask -->
+    <script src="https://unpkg.com/imask"></script>
+    
+    <!-- 5. Swiper JS -->
     <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+
+    <!-- 6. Глобальный скрипт сайта (использует все библиотеки выше) -->
     <script>
         // ========================================================================
         // 1. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ (Helpers)
         // ========================================================================
-        
-        // Обновление счётчика корзины в хедере (адаптировано под новый HTML со span)
         window.updateHeaderCartCount = function(count) {
-            // Новые элементы из обновленного хедера
             const desktopCartCount = document.getElementById('desktop-cart-count');
             const mobileCartCount = document.getElementById('mobile-cart-count');
-            
             if (desktopCartCount) desktopCartCount.textContent = count;
             if (mobileCartCount) mobileCartCount.textContent = count;
-            
-            // Fallback для старой структуры, если она где-то осталась
             const mobileCartHeader = document.getElementById('mobileCartHeader');
-            if (mobileCartHeader && !mobileCartCount) {
-                mobileCartHeader.textContent = `КОРЗИНА (${count})`;
-            }
+            if (mobileCartHeader && !mobileCartCount) mobileCartHeader.textContent = `КОРЗИНА (${count})`;
         };
         
-        // Показ toast-уведомлений
         window.showToast = function(message, type = 'success') {
             document.querySelectorAll('.toast-notification').forEach(el => el.remove());
-            
             const toast = document.createElement('div');
             const bgClass = type === 'error' ? 'bg-red-600' : 'bg-green-600';
             const icon = type === 'error' ? '⚠️' : '✅';
-            
             toast.className = `toast-notification fixed bottom-5 right-5 ${bgClass} text-white px-5 py-3 rounded-lg shadow-xl z-[100] flex items-center gap-2 transform transition-all duration-300 translate-y-2 opacity-0`;
             toast.innerHTML = `<span>${icon}</span><span>${message}</span>`;
-            
             document.body.appendChild(toast);
-            
-            requestAnimationFrame(() => {
-                toast.classList.remove('translate-y-2', 'opacity-0');
-            });
-            
+            requestAnimationFrame(() => { toast.classList.remove('translate-y-2', 'opacity-0'); });
             setTimeout(() => {
                 toast.classList.add('translate-y-2', 'opacity-0');
                 setTimeout(() => toast.remove(), 300);
             }, 3500);
         };
         
-        // AJAX-запрос для обновления счётчика корзины
         function updateCartCount() {
             fetch('{% url "cart:cart_count" %}')
                 .then(response => response.json())
-                .then(data => {
-                    window.updateHeaderCartCount(data.count);
-                })
+                .then(data => { window.updateHeaderCartCount(data.count); })
                 .catch(err => console.error('Ошибка обновления корзины:', err));
         }
         
-        // Открытие модального окна корзины через HTMX
         function openCart() {
-            htmx.ajax('GET', '{% url "cart:cart_modal" %}', {
-                target: '#cart-container',
-                swap: 'innerHTML'
-            });
+            htmx.ajax('GET', '{% url "cart:cart_modal" %}', { target: '#cart-container', swap: 'innerHTML' });
         }
 
         // ========================================================================
         // 2. ОБРАБОТЧИКИ ДЛЯ КОРЗИНЫ (HTMX callbacks)
         // ========================================================================
-        
         function onAddToCartStart(form) {
             const btn = document.getElementById('add-to-cart-btn');
             const text = document.getElementById('btn-text');
             const loader = document.getElementById('btn-loader');
-            
             if (btn) btn.disabled = true;
             if (text) text.textContent = 'ДОБАВЛЯЕМ...';
             if (loader) loader.classList.remove('hidden');
@@ -523,7 +281,6 @@
             const btn = document.getElementById('add-to-cart-btn');
             const text = document.getElementById('btn-text');
             const loader = document.getElementById('btn-loader');
-            
             if (btn) btn.disabled = false;
             if (text) text.textContent = 'ДОБАВИТЬ В КОРЗИНУ';
             if (loader) loader.classList.add('hidden');
@@ -532,89 +289,64 @@
         // ========================================================================
         // 3. ИНИЦИАЛИЗАЦИЯ КОМПОНЕНТОВ
         // ========================================================================
-        
-        // Мобильное меню (АДАПТИРОВАНО ПОД НОВЫЙ HTML)
         function initMobileMenu() {
             const menuToggle = document.getElementById('menuToggle');
-            const mobileMenu = document.getElementById('mobile-menu'); // Обратите внимание на дефис
-            
+            const mobileMenu = document.getElementById('mobile-menu');
             if (!menuToggle || !mobileMenu) return;
-            
-            // Защита от дублирования обработчиков
             if (!menuToggle.dataset.menuHandlersAttached) {
-                
-                // 1. Открытие/закрытие главного меню
                 menuToggle.addEventListener('click', () => {
                     const isHidden = mobileMenu.classList.contains('hidden');
                     mobileMenu.classList.toggle('hidden');
-                    
-                    // Анимация бургера
                     const spans = menuToggle.querySelectorAll('span');
-                    if (!isHidden) { // Закрываем
-                        spans[0].style.transform = 'none';
-                        spans[1].style.opacity = '1';
-                        spans[2].style.transform = 'none';
+                    if (!isHidden) {
+                        spans[0].style.transform = 'none'; spans[1].style.opacity = '1'; spans[2].style.transform = 'none';
                         document.body.style.overflow = '';
-                    } else { // Открываем
+                    } else {
                         spans[0].style.transform = 'rotate(45deg) translate(5px, 5px)';
                         spans[1].style.opacity = '0';
                         spans[2].style.transform = 'rotate(-45deg) translate(5px, -5px)';
                         document.body.style.overflow = 'hidden';
                     }
                 });
-                
-                // 2. Открытие/закрытие подменю "Каталог" на мобильных
                 const catalogBtn = document.getElementById('mobile-catalog-btn');
                 const catalogMenu = document.getElementById('mobile-catalog-menu');
                 const catalogArrow = document.getElementById('mobile-catalog-arrow');
-                
                 if (catalogBtn && catalogMenu && catalogArrow) {
                     catalogBtn.addEventListener('click', () => {
                         catalogMenu.classList.toggle('hidden');
                         catalogArrow.classList.toggle('rotate-180');
                     });
                 }
-
-                // 3. Закрытие меню при клике на ссылку с HTMX
                 mobileMenu.querySelectorAll('a[hx-get]').forEach(link => {
                     link.addEventListener('click', () => {
                         setTimeout(() => {
                             mobileMenu.classList.add('hidden');
                             const spans = menuToggle.querySelectorAll('span');
-                            spans[0].style.transform = 'none';
-                            spans[1].style.opacity = '1';
-                            spans[2].style.transform = 'none';
+                            spans[0].style.transform = 'none'; spans[1].style.opacity = '1'; spans[2].style.transform = 'none';
                             document.body.style.overflow = '';
                         }, 100);
                     });
                 });
-
                 menuToggle.dataset.menuHandlersAttached = 'true';
             }
         }
         
-        // Кнопки выбора размера (для страницы товара)
         function initSizeButtons() {
             try {
                 const sizeSelector = document.getElementById('size-selector');
                 const addToCartBtn = document.getElementById('add-to-cart-btn');
                 const sizeInput = document.getElementById('selected-size-id');
-                
                 if (!sizeSelector || !addToCartBtn || !sizeInput) return;
-                
                 const sizeLabels = document.querySelectorAll('.size-label');
                 const sizeRadios = document.querySelectorAll('input[name="size_id"]');
-                
                 if (sizeLabels.length === 0 || sizeRadios.length === 0) return;
                 
                 function activateButton(radio) {
                     if (!radio || radio.disabled) return;
                     const btnText = document.getElementById('btn-text');
-                    
                     sizeInput.value = radio.value;
                     addToCartBtn.disabled = false;
                     if (btnText) btnText.textContent = 'ДОБАВИТЬ В КОРЗИНУ';
-                    
                     sizeLabels.forEach(l => l.classList.remove('selected'));
                     radio.closest('.size-label')?.classList.add('selected');
                 }
@@ -623,147 +355,80 @@
                     sizeLabels.forEach(label => {
                         label.addEventListener('click', function(e) {
                             const radio = this.querySelector('input[name="size_id"]');
-                            if (!radio || radio.disabled) {
-                                e.preventDefault();
-                                return;
-                            }
+                            if (!radio || radio.disabled) { e.preventDefault(); return; }
                             radio.checked = true;
                             activateButton(radio);
                         });
                     });
-                    
                     sizeRadios.forEach(radio => {
-                        radio.addEventListener('change', function() {
-                            if (!this.disabled) activateButton(this);
-                        });
+                        radio.addEventListener('change', function() { if (!this.disabled) activateButton(this); });
                     });
-                    
                     addToCartBtn.dataset.sizeHandlersAttached = 'true';
                 }
-                
                 const firstAvailable = document.querySelector('input[name="size_id"]:not(:disabled)');
                 const alreadyChecked = document.querySelector('input[name="size_id"]:checked');
-                
-                if (firstAvailable && !alreadyChecked) {
-                    firstAvailable.checked = true;
-                }
-                
+                if (firstAvailable && !alreadyChecked) firstAvailable.checked = true;
                 const checked = document.querySelector('input[name="size_id"]:checked:not(:disabled)');
                 if (checked) activateButton(checked);
-                
-            } catch (error) {
-                console.warn('⚠️ initSizeButtons error:', error.message);
-            }
+            } catch (error) { console.warn('⚠️ initSizeButtons error:', error.message); }
         }
         
-        // Инициализация Swiper (слайдеры)
         function initSwipers() {
             if (typeof Swiper === 'undefined') return;
-            
             if (window.mainSwiper) { window.mainSwiper.destroy(true, true); window.mainSwiper = null; }
             if (window.productSwiper) { window.productSwiper.destroy(true, true); window.productSwiper = null; }
             
             const bannerSwiperEl = document.querySelector('.main-swiper');
             if (bannerSwiperEl && !bannerSwiperEl.dataset.swiperInited) {
                 window.mainSwiper = new Swiper(bannerSwiperEl, {
-                    loop: true,
-                    autoplay: { delay: 5000, disableOnInteraction: false },
+                    loop: true, autoplay: { delay: 5000, disableOnInteraction: false },
                     navigation: { nextEl: '.swiper-button-next', prevEl: '.swiper-button-prev' },
-                    effect: 'fade',
-                    fadeEffect: { crossFade: true }
+                    effect: 'fade', fadeEffect: { crossFade: true }
                 });
                 bannerSwiperEl.dataset.swiperInited = 'true';
             }
-            
             const productSwiperEl = document.querySelector('.product-swiper');
             if (productSwiperEl && !productSwiperEl.dataset.swiperInited) {
                 window.productSwiper = new Swiper(productSwiperEl, {
-                    slidesPerView: 2,
-                    spaceBetween: 16,
-                    breakpoints: {
-                        640: { slidesPerView: 3, spaceBetween: 20 },
-                        768: { slidesPerView: 3, spaceBetween: 20 },
-                        1024: { slidesPerView: 4, spaceBetween: 24 },
-                    },
+                    slidesPerView: 2, spaceBetween: 16,
+                    breakpoints: { 640: { slidesPerView: 3, spaceBetween: 20 }, 768: { slidesPerView: 3, spaceBetween: 20 }, 1024: { slidesPerView: 4, spaceBetween: 24 } },
                     navigation: { nextEl: '.swiper-button-next', prevEl: '.swiper-button-prev' },
                 });
                 productSwiperEl.dataset.swiperInited = 'true';
             }
         }
         
-        // Кнопки "В избранное"
         function initWishlistButtons() {
             const wishlistButtons = document.querySelectorAll('[hx-post*="wishlist/toggle"]');
-            
             wishlistButtons.forEach(btn => {
                 if (!btn.dataset.wishlistAttached) {
-                    btn.addEventListener('htmx:beforeRequest', function() {
-                        btn.disabled = true;
-                        btn.classList.add('opacity-50', 'cursor-wait');
-                    });
-                    
-                    btn.addEventListener('htmx:afterRequest', function() {
-                        btn.disabled = false;
-                        btn.classList.remove('opacity-50', 'cursor-wait');
-                    });
-                    
+                    btn.addEventListener('htmx:beforeRequest', function() { btn.disabled = true; btn.classList.add('opacity-50', 'cursor-wait'); });
+                    btn.addEventListener('htmx:afterRequest', function() { btn.disabled = false; btn.classList.remove('opacity-50', 'cursor-wait'); });
                     btn.dataset.wishlistAttached = 'true';
                 }
             });
         }
         
-        // Поля ввода с пунктирной обводкой (профиль)
         function initDottedInputs() {
-            document.addEventListener('focus', function(e) {
-                if (e.target.classList.contains('dotted-input')) {
-                    e.target.parentElement?.classList.add('focused');
-                }
-            }, true);
-            
-            document.addEventListener('blur', function(e) {
-                if (e.target.classList.contains('dotted-input')) {
-                    e.target.parentElement?.classList.remove('focused');
-                }
-            }, true);
+            document.addEventListener('focus', function(e) { if (e.target.classList.contains('dotted-input')) e.target.parentElement?.classList.add('focused'); }, true);
+            document.addEventListener('blur', function(e) { if (e.target.classList.contains('dotted-input')) e.target.parentElement?.classList.remove('focused'); }, true);
         }
 
         // ========================================================================
         // 4. ГЛАВНЫЕ СОБЫТИЯ (DOMContentLoaded + HTMX)
         // ========================================================================
-        
         document.addEventListener('DOMContentLoaded', function() {
-            initMobileMenu();
-            initSizeButtons();
-            initWishlistButtons();
-            initSwipers();
-            initDottedInputs();
-            updateCartCount();
-            
-            // Обработчики для ссылок корзины
+            initMobileMenu(); initSizeButtons(); initWishlistButtons(); initSwipers(); initDottedInputs(); updateCartCount();
             const desktopCart = document.getElementById('desktopCart');
             const mobileCartHeader = document.getElementById('mobileCartHeader');
-            
             [desktopCart, mobileCartHeader].forEach(cartLink => {
-                if (cartLink) {
-                    cartLink.addEventListener('click', function(e) {
-                        e.preventDefault();
-                        openCart();
-                    });
-                }
+                if (cartLink) { cartLink.addEventListener('click', function(e) { e.preventDefault(); openCart(); }); }
             });
         });
         
-        // ✅ ЕДИНЫЙ ЦЕНТРАЛЬНЫЙ ОБРАБОТЧИК HTMX:afterSwap
         document.addEventListener('htmx:afterSwap', function(event) {
             const swappedContent = event.detail.target || event.detail.elt;
-            
-            // 1. Переинициализация компонентов в новом контенте
-            initMobileMenu(); // Безопасно благодаря dataset.menuHandlersAttached
-            initSizeButtons();
-            initSwipers();
-            initWishlistButtons();
-            
-            // 2. Анимация fade-in для нового контента
+            initMobileMenu(); initSizeButtons(); initSwipers(); initWishlistButtons();
             if (swappedContent && swappedContent.classList) {
                 if (swappedContent.classList.contains('fade-in')) {
                     swappedContent.classList.remove('fade-in');
@@ -771,52 +436,31 @@
                     swappedContent.classList.add('fade-in');
                 }
             }
-            
-            // 3. Закрытие мобильного меню после HTMX-перехода (АДАПТИРОВАНО)
             const mobileMenu = document.getElementById('mobile-menu');
             const menuToggle = document.getElementById('menuToggle');
             if (mobileMenu && !mobileMenu.classList.contains('hidden')) {
                 mobileMenu.classList.add('hidden');
                 if (menuToggle) {
                     const spans = menuToggle.querySelectorAll('span');
-                    spans[0].style.transform = 'none';
-                    spans[1].style.opacity = '1';
-                    spans[2].style.transform = 'none';
+                    spans[0].style.transform = 'none'; spans[1].style.opacity = '1'; spans[2].style.transform = 'none';
                 }
                 document.body.style.overflow = '';
             }
-            
-            // 🖼️ 4. ПРИНУДИТЕЛЬНАЯ ЗАГРУЗКА КАРТИНОК
             if (swappedContent && swappedContent.querySelectorAll) {
                 swappedContent.querySelectorAll('img').forEach(function(img) {
-                    if (!img.complete) {
-                        const src = img.src;
-                        img.removeAttribute('src');
-                        setTimeout(() => { img.src = src; }, 10);
-                    }
+                    if (!img.complete) { const src = img.src; img.removeAttribute('src'); setTimeout(() => { img.src = src; }, 10); }
                 });
             }
         });
 
-        // ========================================================================
-        // 5. ГЛОБАЛЬНЫЕ СЛУШАТЕЛИ СОБЫТИЙ (Custom Events)
-        // ========================================================================
-        
         document.addEventListener('cartUpdated', function(e) {
-            if (e.detail) {
-                const count = e.detail.count || e.detail.total_items || 0;
-                window.updateHeaderCartCount(count);
-            }
+            if (e.detail) { const count = e.detail.count || e.detail.total_items || 0; window.updateHeaderCartCount(count); }
         });
 
         document.addEventListener('wishlistUpdated', function(e) {
             if (e.detail?.count === undefined) return;
             const count = e.detail.count;
-            
-            document.querySelectorAll('#wishlist-count, .wishlist-count-mobile').forEach(el => {
-                if (el) el.textContent = count;
-            });
-            
+            document.querySelectorAll('#wishlist-count, .wishlist-count-mobile').forEach(el => { if (el) el.textContent = count; });
             ['wishlist-link-desktop', 'wishlist-link-mobile'].forEach(id => {
                 const link = document.getElementById(id);
                 if (link) {
@@ -828,19 +472,15 @@
             });
         });
         
-        // Подсветка активной ссылки в меню после HTMX-перехода
         document.addEventListener('htmx:afterSettle', function() {
             const currentPath = window.location.pathname.replace(/\/$/, '');
             document.querySelectorAll('.nav-link, .mobile-nav-link').forEach(link => {
                 link.classList.remove('active');
                 const linkPath = link.getAttribute('href').replace(/\/$/, '');
-                if (linkPath === currentPath || currentPath.startsWith(linkPath + '/')) {
-                    link.classList.add('active');
-                }
+                if (linkPath === currentPath || currentPath.startsWith(linkPath + '/')) link.classList.add('active');
             });
         });
         
-        // Закрытие мобильного меню при ресайзе окна (АДАПТИРОВАНО)
         window.addEventListener('resize', function() {
             if (window.innerWidth >= 768) {
                 const mobileMenu = document.getElementById('mobile-menu');
@@ -849,98 +489,17 @@
                     mobileMenu.classList.add('hidden');
                     if (menuToggle) {
                         const spans = menuToggle.querySelectorAll('span');
-                        spans[0].style.transform = 'none';
-                        spans[1].style.opacity = '1';
-                        spans[2].style.transform = 'none';
+                        spans[0].style.transform = 'none'; spans[1].style.opacity = '1'; spans[2].style.transform = 'none';
                     }
                     document.body.style.overflow = '';
                 }
             }
         });
 
-        // CSRF-токен для HTMX-запросов
         document.body.addEventListener('htmx:configRequest', (event) => {
             const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            if (token) {
-                event.detail.headers['X-CSRFToken'] = token;
-            }
+            if (token) event.detail.headers['X-CSRFToken'] = token;
         });
     </script>
-    
-    <!-- Footer -->
-    <footer class="bg-black text-white pt-12 pb-8 mt-auto">
-    <div class="container mx-auto px-4">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-10 mb-8">
-            
-            <!-- Левая колонка: Контакты -->
-            <div class="space-y-6 text-sm text-gray-400">
-                <div>
-                    <h4 class="font-bold text-white mb-2 tracking-wider">САНКТ-ПЕТЕРБУРГ</h4>
-                    <p class="mb-1">ШЛИССЕЛЬБУРГСКИЙ ПРОСПЕКТ, 12</p>
-                    <a href="tel:+79626940047" class="block hover:text-white transition-colors font-medium">+7 (962) 694-00-47</a>
-                    <a href="mailto:spbpb@bk.ru" class="block hover:text-white transition-colors">spbpb@bk.ru</a>
-                </div>
-            </div>
-
-            <!-- Центральная колонка: Соцсети + Копирайт -->
-            <div class="flex flex-col items-center justify-center text-center space-y-4">
-                <!-- Иконки соцсетей -->
-                <div class="flex gap-4">
-                    <!-- Telegram -->
-                    <a href="https://t.me/pb_wear" target="_blank" class="text-gray-400 hover:text-white transition-colors">
-                        <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
-                    </a>
-                    <!-- YouTube -->
-                    <a href="https://www.youtube.com/@zadviguhy" target="_blank" class="text-gray-400 hover:text-white transition-colors">
-                        <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg>
-                    </a>
-                    <!-- VK -->
-                    <a href="https://vk.com/pravber_spb" target="_blank" class="text-gray-400 hover:text-white transition-colors">
-                        <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M15.684 0H8.316C1.592 0 0 1.592 0 8.316v7.368C0 22.408 1.592 24 8.316 24h7.368C22.408 24 24 22.408 24 15.684V8.316C24 1.592 22.408 0 15.684 0zm3.692 17.123h-1.744c-.66 0-.862-.525-2.049-1.714-1.033-1.033-1.49-1.135-1.744-1.135-.356 0-.458.102-.458.593v1.575c0 .424-.135.678-1.253.678-1.846 0-3.896-1.12-5.316-3.202-2.146-3.008-2.74-4.97-2.74-5.395 0-.254.102-.491.593-.491h1.744c.44 0 .61.203.78.678.847 2.49 2.27 4.675 2.862 4.675.22 0 .322-.102.322-.66V9.721c-.068-1.186-.695-1.287-.695-1.71 0-.204.17-.407.44-.407h2.744c.373 0 .508.203.508.643v3.473c0 .372.17.508.271.508.22 0 .407-.136.814-.542 1.27-1.405 2.17-3.557 2.17-3.557.119-.254.305-.491.745-.491h1.744c.525 0 .644.27.525.643-.22 1.017-2.354 4.031-2.354 4.031-.186.305-.254.44 0 .78.186.254.796.779 1.203 1.253.745.847 1.32 1.558 1.473 2.049.17.475-.085.717-.576.717z"/></svg>
-                    </a>
-                    <!-- Max -->
-                    <a href="https://web.max.ru/-72706775980636" target="_blank" class="text-gray-400 hover:text-white transition-colors" aria-label="Написать в Max">
-                        <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/>
-                        </svg>
-                    </a>
-                </div>
-                
-                <p class="text-xs text-gray-500 tracking-wide">© ПРАВЫЙ БЕРЕГ 2026. ВСЕ ПРАВА ЗАЩИЩЕНЫ.</p>
-            </div>
-
-            <!-- Правая колонка: Юридическая информация + Маркетплейсы -->
-            <div class="space-y-6 text-sm text-right md:text-right">
-                
-                <!-- Юридические ссылки -->
-                <div class="space-y-2">
-                    <a href="{% url 'main:public_offer' %}" class="block text-gray-400 hover:text-white transition-colors tracking-wide">
-                        ПУБЛИЧНАЯ ОФЕРТА
-                    </a>
-                    <a href="{% url 'main:privacy_policy' %}" class="block text-gray-400 hover:text-white transition-colors tracking-wide">
-                        ПОЛИТИКА КОНФИДЕНЦИАЛЬНОСТИ
-                    </a>
-                </div>
-
-                <!-- Ссылки на маркетплейсы -->
-                <div class="space-y-2 pt-4 border-t border-gray-800 md:border-t-0 md:pt-0">
-                    <a href="https://www.ozon.ru/brand/pravyy-bereg-100261208/" target="_blank" rel="noopener noreferrer" 
-                       class="block font-bold tracking-wider hover:text-blue-400 transition-colors uppercase">
-                       Купить на Ozon 
-                    </a>
-                    <a href="https://www.wildberries.ru/brands/praviy-bereg/" target="_blank" rel="noopener noreferrer" 
-                       class="block font-bold tracking-wider hover:text-purple-400 transition-colors uppercase">
-                       Купить на Wildberries
-                    </a>
-                </div>
-            </div>
-        </div>
-        
-        <!-- Нижняя полоса -->
-        <div class="border-t border-gray-800 pt-6 text-center text-xs text-gray-600">
-            Дизайн и разработка: NRT.Digital
-        </div>
-    </div>
-</footer>
 </body>
 </html>

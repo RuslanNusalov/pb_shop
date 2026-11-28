@@ -354,31 +354,14 @@
     </div>
 </main>
 
-
-<!-- 1. jQuery -->
-<script src="https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js"></script>
-
-<!-- 2. Плагин DaData -->
-<link href="https://cdn.jsdelivr.net/npm/suggestions-jquery@21.12.0/dist/css/suggestions.min.css" rel="stylesheet" />
-<script src="https://cdn.jsdelivr.net/npm/suggestions-jquery@21.12.0/dist/js/jquery.suggestions.min.js"></script>
-
-<!-- 3. HTMX -->
-<script src="https://unpkg.com/htmx.org@1.9.10"></script>
-
-
 <!-- ИСПРАВЛЕНИЕ 1: IIFE вместо DOMContentLoaded для совместимости с HTMX -->
 <script>
     (function() {
-        // ==========================================
-        // 0. ДИАГНОСТИКА
-        // ==========================================
         console.log("DaData API key:", "{{ dadata_api_key|escapejs }}");
 
         // ==========================================
         // 1. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
         // ==========================================
-        
-        // Нормализация телефона для Ozon (7XXXXXXXXXX)
         function normalizePhoneForOzon(phone) {
             if (!phone) return '';
             let digits = phone.replace(/\D/g, '');
@@ -390,23 +373,16 @@
             return (digits.length === 11 && digits.startsWith('7')) ? digits : '';
         }
 
-        // Инициализация маски телефона (безопасная для HTMX)
         function initPhoneMasks() {
             const phoneInputs = document.querySelectorAll('#ozon_phone, input[name="phone"]');
             phoneInputs.forEach(input => {
-                // Проверяем, чтобы не инициализировать маску дважды на одном поле
                 if (input && !input._imaskInitialized && typeof IMask !== 'undefined') {
-                    IMask(input, {
-                        mask: '+{7} (000) 000-00-00',
-                        lazy: false,
-                        placeholderChar: '_'
-                    });
+                    IMask(input, { mask: '+{7} (000) 000-00-00', lazy: false, placeholderChar: '_' });
                     input._imaskInitialized = true; 
                 }
             });
         }
 
-        // Запускаем маску сразу и при любых обновлениях через HTMX
         initPhoneMasks();
         document.body.addEventListener('htmx:load', initPhoneMasks);
 
@@ -416,7 +392,6 @@
         const form = document.getElementById('order-form');
         if (!form) return;
 
-        // Подсветка полей при фокусе
         const inputs = form.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, select');
         inputs.forEach(input => {
             input.classList.add('transition-colors', 'duration-200');
@@ -424,7 +399,6 @@
             input.addEventListener('blur', function() { this.classList.remove('border-black', 'ring-1', 'ring-black'); });
         });
 
-        // Элементы управления
         const dmOzon = document.getElementById('dm-ozon');
         const dmCdek = document.getElementById('dm-cdek');
         const dmPickup = document.getElementById('dm-pickup');
@@ -442,7 +416,6 @@
         const pointIdInput = document.getElementById('ozon-point-id');
         const deliveryMethodInput = document.getElementById('delivery-method');
         
-        // Считаем итог товаров ОДИН раз (убираем пробелы, если есть)
         const productsTotal = parseFloat('{{ total|floatformat:0 }}'.replace(/\s/g, '')) || 0;
         const addressFields = addressBlock.querySelectorAll('input[required], select[required]');
 
@@ -487,15 +460,12 @@
             }
         }
 
-        // Глобальная функция для HTMX (вызывается из ozon_delivery_cost.html)
         window.updateOzonDelivery = function(cost, pointId, pointName) {
             const costNum = parseFloat(cost) || 0;
-            
             document.getElementById('ozon-point-id').value = pointId || '';
             document.getElementById('ozon-point-name').value = pointName || '';
             document.getElementById('ozon-delivery-cost').value = costNum;
             document.getElementById('delivery-method').value = 'ozon';
-
             updateSummaryDelivery(costNum, costNum === 0 ? 'Бесплатно' : '₽' + costNum.toFixed(0));
             validateForm();
         };
@@ -503,7 +473,6 @@
         function validateForm() {
             const isOzon = dmOzon.checked;
             const isCdek = dmCdek.checked;
-            
             let isValid = true;
             let btnText = 'Оформить заказ';
 
@@ -536,76 +505,60 @@
             submitBtnText.textContent = btnText;
         }
 
-        // Слушатели событий
         [dmOzon, dmCdek, dmPickup].forEach(r => r.addEventListener('change', updateDeliveryVisibility));
         form.addEventListener('input', validateForm);
-        
-        // Запуск при загрузке
         updateDeliveryVisibility();
 
-        // Авто-скролл к первой ошибке
         const firstError = form.querySelector('.text-red-500');
         if (firstError) {
             const errorField = firstError.closest('div');
-            if (errorField) {
-                errorField.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
+            if (errorField) errorField.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
 
         // ==========================================
-        // 3. АВТОДОПОЛНЕНИЕ АДРЕСА ЧЕРЕZ DADATA
+        // 3. АВТОДОПОЛНЕНИЕ DADATA (С ЗАЩИТОЙ ОТ ОШИБКИ $)
         // ==========================================
         function initDaData() {
+            // 🛡️ Если jQuery ещё не загрузился, ждём 100мс и пробуем снова
+            if (typeof jQuery === 'undefined') {
+                setTimeout(initDaData, 100);
+                return;
+            }
+            
             const apiKey = "{{ dadata_api_key|escapejs }}";
             if (!apiKey) {
                 console.warn("⚠️ DaData API ключ не передан в шаблон!");
                 return;
             }
             
-            // Проверяем, что jQuery и плагин загружены
-            if (typeof jQuery === 'undefined' || !jQuery.fn.suggestions) {
-                console.error("❌ jQuery или плагин DaData не загрузились!");
+            if (!jQuery.fn.suggestions) {
+                console.error("❌ Плагин DaData suggestions не загружен!");
                 return;
             }
             
             const $cityInput = $("#ozon_city");
-            if ($cityInput.length === 0) return;
-            
-            // Если уже инициализировано — не повторяем
-            if ($cityInput.data('dadata-initialized')) return;
+            if ($cityInput.length === 0 || $cityInput.data('dadata-initialized')) return;
             
             $cityInput.suggestions({
                 token: apiKey,
                 type: "ADDRESS",
                 count: 7,
                 geoLocation: false,
-                bounds: "city-settlement", // Только города и населённые пункты
-                constraints: {
-                    label: "",
-                    locations: [{ country: "Россия" }]
-                },
-                formatValue: function(data) {
-                    return data.value;
-                },
+                bounds: "city-settlement",
+                constraints: { label: "", locations: [{ country: "Россия" }] },
+                formatValue: function(data) { return data.value; },
                 onSelect: function(suggestion) {
                     if (!suggestion || !suggestion.data) return;
                     
-                    // Берём чистое название города из ФИАС
-                    const city = suggestion.data.city 
-                              || suggestion.data.settlement 
-                              || suggestion.data.region 
-                              || '';
-                    
+                    const city = suggestion.data.city || suggestion.data.settlement || suggestion.data.region || '';
                     $cityInput.val(city);
                     
-                    // Если выбран адрес с улицей — заполняем поле улицы
                     const street = suggestion.data.street || '';
                     const house = suggestion.data.house || '';
                     if (street || house) {
                         $("#ozon_street").val((street + (house ? ', д. ' + house : '')).trim());
                     }
                     
-                    // 🔥 ГЛАВНОЕ: запускаем HTMX вручную после выбора подсказки
                     setTimeout(function() {
                         if (typeof htmx !== 'undefined') {
                             htmx.ajax('GET', "{% url 'orders:ozon_pvz_list' %}", {
@@ -626,13 +579,8 @@
             console.log("✅ DaData инициализирован для #ozon_city");
         }
         
-        // Запускаем после загрузки DOM
         $(document).ready(initDaData);
-        
-        // Перезапускаем при HTMX-обновлениях (на случай, если поле перерисуется)
-        document.body.addEventListener('htmx:load', function() {
-            setTimeout(initDaData, 100);
-        });
+        document.body.addEventListener('htmx:load', function() { setTimeout(initDaData, 100); });
 
     })();
 </script>
