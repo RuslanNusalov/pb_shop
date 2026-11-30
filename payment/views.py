@@ -52,15 +52,17 @@ def payment_instructions(request, order_id):
 @csrf_exempt
 @require_POST
 def robokassa_result(request):
-    """
-    ResultURL — сюда Robokassa шлёт POST-уведомление об успешной оплате.
-    ИСПРАВЛЕНО: теперь учитываем все Shp_ параметры при проверке подписи.
-    """
+    """ResultURL — сюда Robokassa шлёт POST-уведомление об успешной оплате."""
+    
+    # 🔥 ЛОГИРУЕМ ПАРОЛИ, чтобы увидеть, какие реально используются
+    print(f"🔐 PASSWORD1 из settings: '{settings.ROBOKASSA_PASSWORD1}'")
+    print(f"🔐 PASSWORD2 из settings: '{settings.ROBOKASSA_PASSWORD2}'")
+    
     out_sum = request.POST.get('OutSum', '')
     inv_id = request.POST.get('InvId', '')
     signature = request.POST.get('SignatureValue', '')
     
-    # 🔥 Собираем ВСЕ Shp_ параметры из POST-запроса
+    # Собираем все Shp_ параметры
     shp_params = {}
     for key, value in request.POST.items():
         if key.startswith('Shp_'):
@@ -68,9 +70,13 @@ def robokassa_result(request):
     
     shp_order_id = shp_params.get('Shp_order_id', '')
     
-    print(f"🔔 ROBOKASSA RESULT: OutSum={out_sum}, InvId={inv_id}, Shp_order_id={shp_order_id}, Shp_params={shp_params}")
+    print(f"🔔 ROBOKASSA RESULT: OutSum={out_sum}, InvId={inv_id}, Shp_order_id={shp_order_id}")
+    print(f"📦 Все Shp параметры: {shp_params}")
     
-    # 🔥 ПЕРЕДАЁМ shp_params в generate_signature!
+    # Если Shp_order_id пустой, используем InvId
+    order_id_to_find = shp_order_id if shp_order_id else inv_id
+    
+    # Проверяем подпись
     expected_signature = generate_signature(
         out_sum, inv_id, settings.ROBOKASSA_PASSWORD2, 
         is_out=False, shp=shp_params
@@ -83,11 +89,11 @@ def robokassa_result(request):
         print(f"❌ Неверная подпись Robokassa!")
         return HttpResponse('bad sign')
     
-    # Находим заказ
+    # Находим заказ (используем order_id_to_find)
     try:
-        order = Order.objects.get(pk=shp_order_id)
+        order = Order.objects.get(pk=order_id_to_find)
     except (Order.DoesNotExist, ValueError):
-        print(f"❌ Заказ #{shp_order_id} не найден")
+        print(f"❌ Заказ #{order_id_to_find} не найден")
         return HttpResponse('order not found')
     
     # Проверяем сумму
@@ -95,7 +101,7 @@ def robokassa_result(request):
         print(f"❌ Неверная сумма! Ожидалось: {order.total}, получено: {out_sum}")
         return HttpResponse('bad sum')
     
-    # Обновляем статус заказа и платежа
+    # Обновляем статус
     order.status = 'paid'
     order.save(update_fields=['status'])
     
@@ -240,3 +246,14 @@ def payment_expired(request, order_id):
     """
     order = get_object_or_404(Order, pk=order_id)
     return render(request, 'payment/expired.html', {'order': order})
+
+
+
+@require_GET
+def clear_cache_temp(request):
+    """ВРЕМЕННЫЙ endpoint для очистки кэша. УДАЛИТЬ ПОСЛЕ ИСПОЛЬЗОВАНИЯ!"""
+    if not request.user.is_superuser:
+        return HttpResponse('Только для админов', status=403)
+    from django.core.cache import cache
+    cache.clear()
+    return HttpResponse('✅ Кэш очищен')

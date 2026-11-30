@@ -45,13 +45,22 @@ def generate_signature(out_sum, inv_id, password, is_out=True, shp=None):
 
 
 def get_payment_url(order, shp_extra=None):
-    """Формирует URL для редиректа клиента на оплату (УПРОЩЕННЫЙ ТЕСТ)."""
+    """Формирует URL для редиректа клиента на оплату."""
     out_sum = f"{float(order.total):.2f}"
     inv_id = str(order.pk)
-    description = f"Заkaz No{order.pk}" # Упростим описание, исключим кириллицу для чистоты теста
+    description = f"Заказ №{order.pk} в магазине Правый Берег"
     
-    # 🔥 ВРЕМЕННЫЙ ТЕСТ: Генерируем подпись БЕЗ Shp_ параметров
-    signature = generate_signature(out_sum, inv_id, settings.ROBOKASSA_PASSWORD1, is_out=True, shp=None)
+    # 🔥 ФОРМИРУЕМ Shp_ параметры
+    shp = {'Shp_order_id': inv_id}
+    
+    if shp_extra:
+        for k, v in shp_extra.items():
+            key = k if str(k).startswith('Shp_') else f'Shp_{k}'
+            shp[key] = str(v)
+    
+    print(f"📤 Shp параметры для URL: {shp}")
+    
+    signature = generate_signature(out_sum, inv_id, settings.ROBOKASSA_PASSWORD1, is_out=True, shp=shp)
     
     params = {
         'MerchantLogin': settings.ROBOKASSA_LOGIN,
@@ -61,13 +70,21 @@ def get_payment_url(order, shp_extra=None):
         'SignatureValue': signature,
         'Encoding': 'utf-8',
         'Culture': 'ru',
-        'IsTest': '1' # Жестко задаем тестовый режим
     }
+    
+    if getattr(settings, 'ROBOKASSA_TEST_MODE', False):
+        params['IsTest'] = '1'
+    
+    # 🔥 ДОБАВЛЯЕМ Shp_ параметры в URL
+    for k, v in shp.items():
+        params[k] = v
+    
+    print(f"📦 Финальные параметры URL: {params}")
     
     from urllib.parse import urlencode
     query = urlencode(params)
-    
     final_url = f"{settings.ROBOKASSA_BASE_URL}?{query}"
-    print(f"🔗 ИТОГОВЫЙ URL (БЕZ Shp): {final_url}")
+    
+    print(f"🔗 ИТОГОВЫЙ URL: {final_url}")
     
     return final_url

@@ -15,6 +15,7 @@ urlpatterns = [
     
     # Debug (удалить после тестирования!)
     path('debug/signature/', views.debug_signature, name='debug_signature'),
+    path('clear-cache-temp/', views.clear_cache_temp, name='clear_cache_temp'),
     
     # ==========================================
     # LEGACY: старые маршруты (для обратной совместимости)
