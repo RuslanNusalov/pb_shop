@@ -54,31 +54,45 @@ def payment_instructions(request, order_id):
 def robokassa_result(request):
     """
     ResultURL — сюда Robokassa шлёт POST-уведомление об успешной оплате.
+    ИСПРАВЛЕНО: теперь учитываем все Shp_ параметры при проверке подписи.
     """
     out_sum = request.POST.get('OutSum', '')
     inv_id = request.POST.get('InvId', '')
     signature = request.POST.get('SignatureValue', '')
-    shp_order_id = request.POST.get('Shp_order_id', '')
     
-    logger.info(f"🔔 Robokassa ResultURL: OutSum={out_sum}, InvId={inv_id}, order_id={shp_order_id}")
+    # 🔥 Собираем ВСЕ Shp_ параметры из POST-запроса
+    shp_params = {}
+    for key, value in request.POST.items():
+        if key.startswith('Shp_'):
+            shp_params[key] = value
     
-    # Проверяем подпись (используем ПАРОЛЬ #2)
-    expected_signature = generate_signature(out_sum, inv_id, settings.ROBOKASSA_PASSWORD2, is_out=False)
+    shp_order_id = shp_params.get('Shp_order_id', '')
+    
+    print(f"🔔 ROBOKASSA RESULT: OutSum={out_sum}, InvId={inv_id}, Shp_order_id={shp_order_id}, Shp_params={shp_params}")
+    
+    # 🔥 ПЕРЕДАЁМ shp_params в generate_signature!
+    expected_signature = generate_signature(
+        out_sum, inv_id, settings.ROBOKASSA_PASSWORD2, 
+        is_out=False, shp=shp_params
+    )
+    
+    print(f"🔐 Ожидаемая подпись: {expected_signature}")
+    print(f"🔐 Полученная подпись: {signature}")
     
     if expected_signature.upper() != signature.upper():
-        logger.error(f"❌ Неверная подпись Robokassa! Ожидалось: {expected_signature}, получено: {signature}")
+        print(f"❌ Неверная подпись Robokassa!")
         return HttpResponse('bad sign')
     
     # Находим заказ
     try:
         order = Order.objects.get(pk=shp_order_id)
-    except Order.DoesNotExist:
-        logger.error(f"❌ Заказ #{shp_order_id} не найден")
+    except (Order.DoesNotExist, ValueError):
+        print(f"❌ Заказ #{shp_order_id} не найден")
         return HttpResponse('order not found')
     
     # Проверяем сумму
     if Decimal(out_sum) != order.total:
-        logger.error(f"❌ Неверная сумма! Ожидалось: {order.total}, получено: {out_sum}")
+        print(f"❌ Неверная сумма! Ожидалось: {order.total}, получено: {out_sum}")
         return HttpResponse('bad sum')
     
     # Обновляем статус заказа и платежа
@@ -97,32 +111,53 @@ def robokassa_result(request):
     payment.payment_method = request.POST.get('PaymentMethod', '')
     payment.save()
     
-    logger.info(f"✅ Заказ #{order.pk} оплачен на сумму {out_sum} ₽")
+    print(f"✅ Заказ #{order.pk} оплачен на сумму {out_sum} ₽")
     
-    # Robokassa ожидает ответ "OK<InvId>"
     return HttpResponse(f'OK{inv_id}')
 
 
 @require_GET
 def payment_success(request):
-    """SuccessURL — сюда попадает клиент после успешной оплаты."""
+    """
+    SuccessURL — сюда попадает клиент после успешной оплаты.
+    ИСПРАВЛЕНО: теперь учитываем все Shp_ параметры при проверке подписи.
+    """
     inv_id = request.GET.get('InvId', '')
     out_sum = request.GET.get('OutSum', '')
+    signature = request.GET.get('SignatureValue', '')
+    
+    # 🔥 Собираем все Shp_ параметры
+    shp_params = {}
+    for key, value in request.GET.items():
+        if key.startswith('Shp_'):
+            shp_params[key] = value
     
     context = {
         'inv_id': inv_id,
         'out_sum': out_sum,
+        'order': None,
+        'is_valid': False,
     }
     
-    if inv_id:
-        try:
-            order = Order.objects.get(pk=inv_id)
-            # Если пользователь авторизован — проверяем, что это его заказ
-            if request.user.is_authenticated and order.user != request.user and not request.user.is_staff:
-                order = None
-            context['order'] = order
-        except Order.DoesNotExist:
-            pass
+    if inv_id and signature:
+        # 🔥 Передаём shp_params в generate_signature
+        expected_signature = generate_signature(
+            out_sum, inv_id, settings.ROBOKASSA_PASSWORD1, 
+            is_out=False, shp=shp_params
+        )
+        
+        if expected_signature.upper() == signature.upper():
+            context['is_valid'] = True
+            shp_order_id = shp_params.get('Shp_order_id', inv_id)
+            try:
+                order = Order.objects.get(pk=shp_order_id)
+                if request.user.is_authenticated and order.user != request.user and not request.user.is_staff:
+                    order = None
+                context['order'] = order
+            except Order.DoesNotExist:
+                pass
+        else:
+            print(f"⚠️ Неверная подпись на SuccessURL для заказа {inv_id}")
     
     return render(request, 'payment/success.html', context)
 
