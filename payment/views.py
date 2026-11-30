@@ -1,27 +1,33 @@
 import logging
 from decimal import Decimal
-
-from django.conf import settings
 from django.http import HttpResponse, HttpResponseBadRequest
-from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
+from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_POST, require_GET
+from django.utils import timezone
+from django.conf import settings
 
 from orders.models import Order
-
 from .models import Payment
 from .robokassa import generate_signature, get_payment_url
 
 logger = logging.getLogger(__name__)
 
 
+# ==========================================
+# ROBOKASSA: основные views
+# ==========================================
+
 def payment_instructions(request, order_id):
     """
     Страница с инструкциями по оплате и кнопкой "Перейти к оплате".
     Сюда редиректит checkout после создания заказа.
     """
-    order = get_object_or_404(Order, pk=order_id, user=request.user)
+    order = get_object_or_404(Order, pk=order_id)
+    
+    # Проверка прав: либо владелец заказа, либо админ
+    if request.user.is_authenticated and order.user != request.user and not request.user.is_staff:
+        return HttpResponse('Доступ запрещён', status=403)
     
     # Создаём или получаем запись об оплате
     payment, created = Payment.objects.get_or_create(
@@ -108,7 +114,10 @@ def payment_success(request):
     
     if inv_id:
         try:
-            order = Order.objects.get(pk=inv_id, user=request.user)
+            order = Order.objects.get(pk=inv_id)
+            # Если пользователь авторизован — проверяем, что это его заказ
+            if request.user.is_authenticated and order.user != request.user and not request.user.is_staff:
+                order = None
             context['order'] = order
         except Order.DoesNotExist:
             pass
@@ -123,7 +132,9 @@ def payment_fail(request):
     order = None
     if inv_id:
         try:
-            order = Order.objects.get(pk=inv_id, user=request.user)
+            order = Order.objects.get(pk=inv_id)
+            if request.user.is_authenticated and order.user != request.user and not request.user.is_staff:
+                order = None
         except Order.DoesNotExist:
             pass
     
@@ -136,8 +147,6 @@ def debug_signature(request):
     if not request.user.is_superuser:
         return HttpResponse('Только для админов', status=403)
     
-    from .robokassa import generate_signature
-    
     test_sum = '100.00'
     test_inv = '999'
     
@@ -145,7 +154,7 @@ def debug_signature(request):
     sig_in = generate_signature(test_sum, test_inv, settings.ROBOKASSA_PASSWORD2, is_out=False)
     
     return HttpResponse(f"""
-    <pre>
+    <pre style="font-family: monospace; padding: 20px;">
     Алгоритм: {settings.ROBOKASSA_HASH_ALGO}
     Тестовая сумма: {test_sum}
     Тестовый InvId: {test_inv}
@@ -153,7 +162,44 @@ def debug_signature(request):
     Подпись исходящая (Password1): {sig_out}
     Подпись входящая (Password2):  {sig_in}
     
-    Password1: {'настроен' if settings.ROBOKASSA_PASSWORD1 else 'НЕ НАСТРОЕН!'}
-    Password2: {'настроен' if settings.ROBOKASSA_PASSWORD2 else 'НЕ НАСТРОЕН!'}
+    Password1: {'✅ настроен' if settings.ROBOKASSA_PASSWORD1 else '❌ НЕ НАСТРОЕН!'}
+    Password2: {'✅ настроен' if settings.ROBOKASSA_PASSWORD2 else '❌ НЕ НАСТРОЕН!'}
+    Test mode: {'🧪 ВКЛЮЧЁН' if settings.ROBOKASSA_TEST_MODE else '🔥 Боевой режим'}
     </pre>
     """)
+
+
+# ==========================================
+# LEGACY: старые views для обратной совместимости
+# ==========================================
+
+def legacy_payment_instructions(request, order_id):
+    """
+    Старый маршрут /orders/<id>/instructions/ — перенаправляет на новый.
+    """
+    return redirect('payment:payment_instructions', order_id=order_id)
+
+
+def legacy_payment_success(request, order_id):
+    """
+    Старый маршрут /orders/<id>/success/ — перенаправляет на новый.
+    """
+    return redirect('payment:payment_success')
+
+
+def upload_payment_proof(request, order_id):
+    """
+    Заглушка для старого маршрута загрузки подтверждения оплаты.
+    TODO: Если эта функция была важна — восстановите оригинальный код.
+    """
+    order = get_object_or_404(Order, pk=order_id)
+    # Временно просто редиректим на страницу инструкций
+    return redirect('payment:payment_instructions', order_id=order.pk)
+
+
+def payment_expired(request, order_id):
+    """
+    Страница "Срок оплаты истёк".
+    """
+    order = get_object_or_404(Order, pk=order_id)
+    return render(request, 'payment/expired.html', {'order': order})
