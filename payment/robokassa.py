@@ -1,58 +1,68 @@
 import hashlib
+import logging
 
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 
 def generate_signature(out_sum, inv_id, password, is_out=True, shp=None):
     """
-    Генерирует подпись для Robokassa.
-    Строго соответствует официальному алгоритму: сортировка по алфавиту, точное совпадение имен.
+    Генерирует подпись строго по формуле из docs.robokassa.ru
     """
-    shp = shp or {}
-    # Сортируем по ключу (алфавитный порядок обязателен по требованиям Robokassa!)
-    shp_part = ':'.join(f'{k}={v}' for k, v in sorted(shp.items()))
+    # 1. Приводим сумму к формату с двумя знаками после точки (требование Robokassa)
+    out_sum_str = f"{float(out_sum):.2f}"
+    inv_id_str = str(inv_id)
 
+    # 2. Формируем базовые части строки
     if is_out:
-        # Исходящий запрос (на оплату): MerchantLogin:OutSum:InvId[:Shp_param=value]:Password1
-        base = f"{settings.ROBOKASSA_LOGIN}:{out_sum}:{inv_id}"
+        parts = [settings.ROBOKASSA_LOGIN, out_sum_str, inv_id_str]
     else:
-        # Входящий запрос (ResultURL/SuccessURL): OutSum:InvId[:Shp_param=value]:Password2
-        base = f"{out_sum}:{inv_id}"
+        parts = [out_sum_str, inv_id_str]
 
-    # Если есть Shp_ параметры, добавляем их ПЕРЕД паролем
-    if shp_part:
-        base = f"{base}:{shp_part}"
+    # 3. Добавляем Shp_ параметры (ОБЯЗАТЕЛЬНО в алфавитном порядке по ключу!)
+    if shp:
+        sorted_shp = sorted(shp.items(), key=lambda item: item[0])
+        for key, value in sorted_shp:
+            parts.append(f"{key}={value}")
 
-    # Пароль всегда идет в самом конце
-    base = f"{base}:{password}"
+    # 4. Пароль ВСЕГДА в самом конце
+    parts.append(password)
 
-    # Выбираем алгоритм
+    # 5. Собираем строку через двоеточие
+    hash_string = ":".join(parts)
+    
+    # 🔍 ОТЛАДКА: Выводим точную строку, которую мы хешируем, в логи Amvera!
+    logger.info(f"🔐 ROBOKASSA DEBUG HASH STRING: '{hash_string}'")
+
+    # 6. Считаем хеш
     hash_algo = getattr(settings, 'ROBOKASSA_HASH_ALGO', 'sha256').lower()
     
     if hash_algo == 'sha256':
-        return hashlib.sha256(base.encode('utf-8')).hexdigest()
+        return hashlib.sha256(hash_string.encode('utf-8')).hexdigest()
     else:
-        return hashlib.md5(base.encode('utf-8')).hexdigest()
+        return hashlib.md5(hash_string.encode('utf-8')).hexdigest()
 
 
 def get_payment_url(order, shp_extra=None):
     """Формирует URL для редиректа клиента на оплату."""
-    out_sum = f"{order.total:.2f}"
+    out_sum = f"{float(order.total):.2f}"
     inv_id = str(order.pk)
     description = f"Заказ №{order.pk} в магазине Правый Берег"
     
-    # ВАЖНО: Ключи должны быть ИМЕННО с префиксом 'Shp_', как они будут в URL!
-    shp = {'Shp_order_id': str(order.pk)}
+    # Формируем словарь Shp_ параметров. 
+    # ВАЖНО: Ключи должны быть ИМЕННО такими, как они пойдут в URL.
+    shp = {'Shp_order_id': inv_id}
     
     if shp_extra:
         for k, v in shp_extra.items():
-            # Гарантируем, что все дополнительные ключи тоже имеют префикс Shp_
-            key = k if k.startswith('Shp_') else f'Shp_{k}'
-            shp[key] = v
-    
-    # Генерируем подпись, передавая словарь с правильными ключами 'Shp_...'
+            key = k if str(k).startswith('Shp_') else f'Shp_{k}'
+            shp[key] = str(v)
+
+    # Генерируем подпись
     signature = generate_signature(out_sum, inv_id, settings.ROBOKASSA_PASSWORD1, is_out=True, shp=shp)
     
+    # Формируем параметры для URL
     params = {
         'MerchantLogin': settings.ROBOKASSA_LOGIN,
         'OutSum': out_sum,
@@ -66,9 +76,12 @@ def get_payment_url(order, shp_extra=None):
     if settings.ROBOKASSA_TEST_MODE:
         params['IsTest'] = '1'
     
-    # Добавляем Shp_ параметры в URL (они уже с правильными ключами)
+    # Добавляем Shp_ параметры в итоговый словарь
     for k, v in shp.items():
         params[k] = v
         
-    query = '&'.join(f'{k}={v}' for k, v in params.items())
+    # Собираем URL (urllib.parse.urlencode корректно обрабатывает пробелы и спецсимволы)
+    from urllib.parse import urlencode
+    query = urlencode(params)
+    
     return f"{settings.ROBOKASSA_BASE_URL}?{query}"
