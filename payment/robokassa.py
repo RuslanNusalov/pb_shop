@@ -9,33 +9,31 @@ print("✅✅✅ ФАЙЛ payment/robokassa.py УСПЕШНО ЗАГРУЖЕН! 
 def generate_signature(out_sum, inv_id, password, is_out=True, shp=None):
     """
     Генерирует подпись строго по формуле из docs.robokassa.ru
+    ИСПРАВЛЕНО: для входящих запросов используем сумму как есть, без добавления .00
     """
-    # 1. Приводим сумму к формату с двумя знаками после точки
-    out_sum_str = f"{float(out_sum):.2f}"
+    # 🔥 КЛЮЧЕВОЕ ИСПРАВЛЕНИЕ:
+    if is_out:
+        # Исходящий запрос: форматируем с двумя знаками
+        out_sum_str = f"{float(out_sum):.2f}"
+    else:
+        # Входящий запрос (ResultURL): берем ровно то, что прислала Robokassa (например, "1871")
+        out_sum_str = str(out_sum)
+        
     inv_id_str = str(inv_id)
 
-    # 2. Формируем базовые части строки
     if is_out:
         parts = [settings.ROBOKASSA_LOGIN, out_sum_str, inv_id_str]
     else:
         parts = [out_sum_str, inv_id_str]
 
-    # 3. Добавляем Shp_ параметры (ОБЯЗАТЕЛЬНО в алфавитном порядке по ключу!)
     if shp:
         sorted_shp = sorted(shp.items(), key=lambda item: item[0])
         for key, value in sorted_shp:
             parts.append(f"{key}={value}")
 
-    # 4. Пароль ВСЕГДА в самом конце
     parts.append(password)
-
-    # 5. Собираем строку через двоеточие
     hash_string = ":".join(parts)
-    
-    # 🔥 ТОЧНАЯ ПЕЧАТЬ В КОНСОЛЬ (Amvera это всегда покажет)
-    print(f"🔥🔥🔥 ROBOKASSA HASH STRING: '{hash_string}' 🔥🔥🔥")
 
-    # 6. Считаем хеш
     hash_algo = getattr(settings, 'ROBOKASSA_HASH_ALGO', 'sha256').lower()
     
     if hash_algo == 'sha256':
