@@ -91,15 +91,21 @@
                             </div>
 
                             <div>
-                                <label for="ozon_street" class="block text-sm font-medium text-black mb-1">
-                                    Улица или адрес <span class="text-gray-400 font-normal">(необязательно)</span>
+                                <label for="ozon_full_address" class="block text-sm font-medium text-black mb-1">
+                                    Город и адрес доставки *
                                 </label>
                                 <input type="text" 
-                                    id="ozon_city" 
-                                    name="ozon_city" 
-                                    placeholder="Например: Ленина 10"
-                                    class="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm focus:outline-none focus:border-black transition-colors">
-                                <p class="text-xs text-gray-500 mt-1">💡 Фильтр по улице и дому — покажем ближайшие к адресу пункты</p>
+                                    id="ozon_full_address" 
+                                    name="ozon_full_address" 
+                                    placeholder="Например: Москва Ленина 10 или просто Санкт-Петербург"
+                                    class="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm focus:outline-none focus:border-black transition-colors"
+                                    autocomplete="off"
+                                    required>
+                                <p class="text-xs text-gray-500 mt-1">💡 Начните вводить город и улицу без запятых — система всё поймёт и найдёт ближайшие ПВЗ</p>
+                                
+                                <!-- Скрытые поля для совместимости с вашим текущим views.py -->
+                                <input type="hidden" id="ozon_city" name="ozon_city">
+                                <input type="hidden" id="ozon_street" name="ozon_street">
                             </div>
 
                             <div id="pvz-loading" class="htmx-indicator hidden text-xs text-gray-500">
@@ -516,7 +522,7 @@
         }
 
         // ==========================================
-        // 3. АВТОДОПОЛНЕНИЕ DADATA
+        // 3. АВТОДОПОЛНЕНИЕ АДРЕСА (BEST PRACTICE)
         // ==========================================
         function initDaData() {
             if (typeof jQuery === 'undefined') {
@@ -535,29 +541,32 @@
                 return;
             }
             
-            const $cityInput = jQuery("#ozon_city");
-            if ($cityInput.length === 0 || $cityInput.data('dadata-initialized')) return;
+            const $addressInput = jQuery("#ozon_full_address");
+            if ($addressInput.length === 0 || $addressInput.data('dadata-initialized')) return;
             
-            $cityInput.suggestions({
+            $addressInput.suggestions({
                 token: apiKey,
                 type: "ADDRESS",
                 count: 7,
                 geoLocation: false,
-                bounds: "city-settlement",
-                constraints: { label: "", locations: [{ country: "Россия" }] },
-                formatValue: function(data) { return data.value; },
+                // Убрали bounds: "city-settlement", чтобы DaData искала и по улицам сразу
+                constraints: {
+                    label: "",
+                    locations: [{ country: "Россия" }]
+                },
                 onSelect: function(suggestion) {
                     if (!suggestion || !suggestion.data) return;
                     
+                    // 1. Извлекаем чистые структурированные данные
                     const city = suggestion.data.city || suggestion.data.settlement || suggestion.data.region || '';
-                    $cityInput.val(city);
-                    
                     const street = suggestion.data.street || '';
                     const house = suggestion.data.house || '';
-                    if (street || house) {
-                        jQuery("#ozon_street").val((street + (house ? ', д. ' + house : '')).trim());
-                    }
                     
+                    // 2. Заполняем скрытые поля для бэкенда (views.py ожидает именно их)
+                    jQuery("#ozon_city").val(city);
+                    jQuery("#ozon_street").val((street + (house ? ' д. ' + house : '')).trim());
+                    
+                    // 3. Запускаем загрузку ПВЗ через HTMX с правильными параметрами
                     setTimeout(function() {
                         if (typeof htmx !== 'undefined') {
                             htmx.ajax('GET', "{% url 'orders:ozon_pvz_list' %}", {
@@ -574,14 +583,13 @@
                 }
             });
             
-            $cityInput.data('dadata-initialized', true);
-            console.log("✅ DaData инициализирован для #ozon_city");
+            $addressInput.data('dadata-initialized', true);
+            console.log("✅ DaData инициализирован для единого поля адреса");
         }
         
+        // Безопасный запуск
         if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', function() {
-                setTimeout(initDaData, 50);
-            });
+            document.addEventListener('DOMContentLoaded', function() { setTimeout(initDaData, 50); });
         } else {
             setTimeout(initDaData, 50);
         }

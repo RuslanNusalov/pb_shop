@@ -21,7 +21,7 @@
             class="w-full border-2 border-black text-black text-xs font-bold py-2 hover:bg-black hover:text-white transition"
             hx-get="{% url 'orders:ozon_pvz_list' %}"
             hx-vals='{"append": "1", "offset": "{{ next_offset }}"}'
-            hx-include="#ozon_city, #ozon_street"
+            hx-include="#ozon_city, #ozon_phone, #ozon_street"
             hx-target="#pvz-load-more"
             hx-swap="outerHTML">
         Показать ещё (осталось {{ total_found|add:"-"|add:next_offset }})
