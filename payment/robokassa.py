@@ -1,16 +1,16 @@
 import hashlib
-import logging
 
 from django.conf import settings
 
-logger = logging.getLogger(__name__)
+# Эта строка напечатается при запуске сервера. Если её нет в логах — файл не загрузился!
+print("✅✅✅ ФАЙЛ payment/robokassa.py УСПЕШНО ЗАГРУЖЕН! ✅✅✅")
 
 
 def generate_signature(out_sum, inv_id, password, is_out=True, shp=None):
     """
     Генерирует подпись строго по формуле из docs.robokassa.ru
     """
-    # 1. Приводим сумму к формату с двумя знаками после точки (требование Robokassa)
+    # 1. Приводим сумму к формату с двумя знаками после точки
     out_sum_str = f"{float(out_sum):.2f}"
     inv_id_str = str(inv_id)
 
@@ -32,8 +32,8 @@ def generate_signature(out_sum, inv_id, password, is_out=True, shp=None):
     # 5. Собираем строку через двоеточие
     hash_string = ":".join(parts)
     
-    # 🔍 ОТЛАДКА: Выводим точную строку, которую мы хешируем, в логи Amvera!
-    logger.info(f"🔐 ROBOKASSA DEBUG HASH STRING: '{hash_string}'")
+    # 🔥 ТОЧНАЯ ПЕЧАТЬ В КОНСОЛЬ (Amvera это всегда покажет)
+    print(f"🔥🔥🔥 ROBOKASSA HASH STRING: '{hash_string}' 🔥🔥🔥")
 
     # 6. Считаем хеш
     hash_algo = getattr(settings, 'ROBOKASSA_HASH_ALGO', 'sha256').lower()
@@ -50,14 +50,15 @@ def get_payment_url(order, shp_extra=None):
     inv_id = str(order.pk)
     description = f"Заказ №{order.pk} в магазине Правый Берег"
     
-    # Формируем словарь Shp_ параметров. 
-    # ВАЖНО: Ключи должны быть ИМЕННО такими, как они пойдут в URL.
+    # Формируем словарь Shp_ параметров
     shp = {'Shp_order_id': inv_id}
     
     if shp_extra:
         for k, v in shp_extra.items():
             key = k if str(k).startswith('Shp_') else f'Shp_{k}'
             shp[key] = str(v)
+
+    print(f"📤 Формируем URL для заказа {inv_id} на сумму {out_sum}")
 
     # Генерируем подпись
     signature = generate_signature(out_sum, inv_id, settings.ROBOKASSA_PASSWORD1, is_out=True, shp=shp)
@@ -73,15 +74,17 @@ def get_payment_url(order, shp_extra=None):
         'Culture': 'ru',
     }
     
-    if settings.ROBOKASSA_TEST_MODE:
+    if getattr(settings, 'ROBOKASSA_TEST_MODE', False):
         params['IsTest'] = '1'
     
     # Добавляем Shp_ параметры в итоговый словарь
     for k, v in shp.items():
         params[k] = v
         
-    # Собираем URL (urllib.parse.urlencode корректно обрабатывает пробелы и спецсимволы)
     from urllib.parse import urlencode
     query = urlencode(params)
     
-    return f"{settings.ROBOKASSA_BASE_URL}?{query}"
+    final_url = f"{settings.ROBOKASSA_BASE_URL}?{query}"
+    print(f"🔗 ИТОГОВЫЙ URL: {final_url}")
+    
+    return final_url
