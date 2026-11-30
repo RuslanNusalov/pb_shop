@@ -295,7 +295,7 @@ def ozon_pvz_list(request):
         street_q = ','.join(raw_city.split(',')[1:]).strip()
 
     # 1. Получаем или берем из кэша все ПВЗ города
-    cache_key = f"apiship_pvz_ozonlog_{_norm(city)}"
+    cache_key = f"apiship_pvz_ozonlog_{_norm(city).replace(' ', '_')}"
     points = cache.get(cache_key)
     
     if points is None:
