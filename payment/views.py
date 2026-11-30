@@ -1,87 +1,159 @@
-import os
-from django.shortcuts import get_object_or_404, redirect
-from django.contrib.auth.decorators import login_required
-from django.template.response import TemplateResponse
-from django.http import HttpResponse
-from django.utils import timezone
-from orders.models import Order
 import logging
+from decimal import Decimal
+
+from django.conf import settings
+from django.http import HttpResponse, HttpResponseBadRequest
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET, require_POST
+
+from orders.models import Order
+
+from .models import Payment
+from .robokassa import generate_signature, get_payment_url
 
 logger = logging.getLogger(__name__)
 
-PAYMENT_CARD_NUMBER = os.getenv('PAYMENT_CARD_NUMBER')
-PAYMENT_CARD_HOLDER = os.getenv('PAYMENT_CARD_HOLDER')
-PAYMENT_BANK_NAME = os.getenv('PAYMENT_BANK_NAME')
 
-
-@login_required
 def payment_instructions(request, order_id):
-    """Показывает реквизиты для перевода и инструкцию"""
-    order = get_object_or_404(Order, id=order_id, user=request.user)
-
-    if order.status in ['paid', 'processing', 'shipped', 'delivered']:
-        return redirect('payment:payment_success', order_id=order.pk)
-
-    if order.status == 'cancelled' or order.is_expired:
-        if order.status == 'pending' and order.is_expired:
-            order.status = 'expired'
-            order.save(update_fields=['status'])
-        return redirect('payment:payment_expired', order_id=order.pk)
-
-    context = {
+    """
+    Страница с инструкциями по оплате и кнопкой "Перейти к оплате".
+    Сюда редиректит checkout после создания заказа.
+    """
+    order = get_object_or_404(Order, pk=order_id, user=request.user)
+    
+    # Создаём или получаем запись об оплате
+    payment, created = Payment.objects.get_or_create(
+        order=order,
+        defaults={
+            'robokassa_invoice_id': f"PB-{order.pk}",
+            'amount': order.total,
+        }
+    )
+    
+    payment_url = get_payment_url(order)
+    
+    return render(request, 'payment/instructions.html', {
         'order': order,
-        'card_number': PAYMENT_CARD_NUMBER,
-        'card_holder': PAYMENT_CARD_HOLDER,
-        'bank_name': PAYMENT_BANK_NAME,
-        'amount': order.total,
-        'reference': order.payment_reference,
-        'expires_at': order.expires_at,
+        'payment': payment,
+        'payment_url': payment_url,
+    })
+
+
+@csrf_exempt
+@require_POST
+def robokassa_result(request):
+    """
+    ResultURL — сюда Robokassa шлёт POST-уведомление об успешной оплате.
+    """
+    out_sum = request.POST.get('OutSum', '')
+    inv_id = request.POST.get('InvId', '')
+    signature = request.POST.get('SignatureValue', '')
+    shp_order_id = request.POST.get('Shp_order_id', '')
+    
+    logger.info(f"🔔 Robokassa ResultURL: OutSum={out_sum}, InvId={inv_id}, order_id={shp_order_id}")
+    
+    # Проверяем подпись (используем ПАРОЛЬ #2)
+    expected_signature = generate_signature(out_sum, inv_id, settings.ROBOKASSA_PASSWORD2, is_out=False)
+    
+    if expected_signature.upper() != signature.upper():
+        logger.error(f"❌ Неверная подпись Robokassa! Ожидалось: {expected_signature}, получено: {signature}")
+        return HttpResponse('bad sign')
+    
+    # Находим заказ
+    try:
+        order = Order.objects.get(pk=shp_order_id)
+    except Order.DoesNotExist:
+        logger.error(f"❌ Заказ #{shp_order_id} не найден")
+        return HttpResponse('order not found')
+    
+    # Проверяем сумму
+    if Decimal(out_sum) != order.total:
+        logger.error(f"❌ Неверная сумма! Ожидалось: {order.total}, получено: {out_sum}")
+        return HttpResponse('bad sum')
+    
+    # Обновляем статус заказа и платежа
+    order.status = 'paid'
+    order.save(update_fields=['status'])
+    
+    payment, _ = Payment.objects.get_or_create(
+        order=order,
+        defaults={
+            'robokassa_invoice_id': f"PB-{order.pk}",
+            'amount': order.total,
+        }
+    )
+    payment.status = 'paid'
+    payment.paid_at = timezone.now()
+    payment.payment_method = request.POST.get('PaymentMethod', '')
+    payment.save()
+    
+    logger.info(f"✅ Заказ #{order.pk} оплачен на сумму {out_sum} ₽")
+    
+    # Robokassa ожидает ответ "OK<InvId>"
+    return HttpResponse(f'OK{inv_id}')
+
+
+@require_GET
+def payment_success(request):
+    """SuccessURL — сюда попадает клиент после успешной оплаты."""
+    inv_id = request.GET.get('InvId', '')
+    out_sum = request.GET.get('OutSum', '')
+    
+    context = {
+        'inv_id': inv_id,
+        'out_sum': out_sum,
     }
-
-    if request.headers.get('HX-Request'):
-        return TemplateResponse(request, 'payment/payment_instructions_content.html', context)
-    return TemplateResponse(request, 'payment/payment_instructions.html', context)
-
-
-@login_required
-def upload_payment_proof(request, order_id):
-    """HTMX-эндпоинт для загрузки скриншота чека (опционально)"""
-    if request.method != 'POST':
-        return HttpResponse(status=405)
-
-    order = get_object_or_404(Order, id=order_id, user=request.user)
-
-    if request.FILES.get('proof'):
-        order.payment_screenshot = request.FILES['proof']
-        order.save(update_fields=['payment_screenshot'])
-
-        if request.headers.get('HX-Request'):
-            return HttpResponse(
-                '<p class="text-green-600">✓ Чек загружен. Ожидайте подтверждения.</p>',
-                headers={'HX-Trigger': 'proofUploaded'}
-            )
-
-    return HttpResponse(status=400)
+    
+    if inv_id:
+        try:
+            order = Order.objects.get(pk=inv_id, user=request.user)
+            context['order'] = order
+        except Order.DoesNotExist:
+            pass
+    
+    return render(request, 'payment/success.html', context)
 
 
-@login_required
-def payment_success(request, order_id):
-    """Страница после успешной отправки оплаты"""
-    order = get_object_or_404(Order, id=order_id, user=request.user)
-    context = {'order': order}
-    if request.headers.get('HX-Request'):
-        return TemplateResponse(request, 'payment/success_content.html', context)
-    return TemplateResponse(request, 'payment/success.html', context)
+@require_GET
+def payment_fail(request):
+    """FailURL — сюда попадает клиент, если оплата не прошла."""
+    inv_id = request.GET.get('InvId', '')
+    order = None
+    if inv_id:
+        try:
+            order = Order.objects.get(pk=inv_id, user=request.user)
+        except Order.DoesNotExist:
+            pass
+    
+    return render(request, 'payment/fail.html', {'order': order})
 
 
-@login_required
-def payment_expired(request, order_id):
-    """Страница при истечении срока оплаты"""
-    order = get_object_or_404(Order, id=order_id, user=request.user)
-    if order.status == 'pending' and order.is_expired:
-        order.status = 'expired'
-        order.save(update_fields=['status'])
-    context = {'order': order}
-    if request.headers.get('HX-Request'):
-        return TemplateResponse(request, 'payment/payment_expired_content.html', context)
-    return TemplateResponse(request, 'payment/payment_expired.html', context)
+@require_GET
+def debug_signature(request):
+    """Временный endpoint для проверки подписи. УДАЛИТЬ ПОСЛЕ ТЕСТА!"""
+    if not request.user.is_superuser:
+        return HttpResponse('Только для админов', status=403)
+    
+    from .robokassa import generate_signature
+    
+    test_sum = '100.00'
+    test_inv = '999'
+    
+    sig_out = generate_signature(test_sum, test_inv, settings.ROBOKASSA_PASSWORD1, is_out=True)
+    sig_in = generate_signature(test_sum, test_inv, settings.ROBOKASSA_PASSWORD2, is_out=False)
+    
+    return HttpResponse(f"""
+    <pre>
+    Алгоритм: {settings.ROBOKASSA_HASH_ALGO}
+    Тестовая сумма: {test_sum}
+    Тестовый InvId: {test_inv}
+    
+    Подпись исходящая (Password1): {sig_out}
+    Подпись входящая (Password2):  {sig_in}
+    
+    Password1: {'настроен' if settings.ROBOKASSA_PASSWORD1 else 'НЕ НАСТРОЕН!'}
+    Password2: {'настроен' if settings.ROBOKASSA_PASSWORD2 else 'НЕ НАСТРОЕН!'}
+    </pre>
+    """)

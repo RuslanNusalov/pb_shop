@@ -194,5 +194,10 @@ APISHIP_ACCOUNT_ID = os.getenv('APISHIP_ACCOUNT_ID', '')
 APISHIP_SENDER_CITY = os.getenv('APISHIP_SENDER_CITY', '')
 
 
-# APISHIP_LOGIN = os.getenv('APISHIP_LOGIN', '')
-# APISHIP_PASSWORD_B64 = os.getenv('APISHIP_PASSWORD_B64', '')
+# Robokassa
+ROBOKASSA_LOGIN = os.getenv('ROBOKASSA_LOGIN', '')
+ROBOKASSA_PASSWORD1 = os.getenv('ROBOKASSA_PASSWORD1', '')  # Для клиента
+ROBOKASSA_PASSWORD2 = os.getenv('ROBOKASSA_PASSWORD2', '')  # Для сервера
+ROBOKASSA_TEST_MODE = os.getenv('ROBOKASSA_TEST_MODE', '1') == '1'
+ROBOKASSA_HASH_ALGO = os.getenv('ROBOKASSA_HASH_ALGO', 'sha256').lower()  # md5 или sha256
+ROBOKASSA_BASE_URL = 'https://auth-test.robokassa.com/Merchant/Index.aspx' if ROBOKASSA_TEST_MODE else 'https://auth.robokassa.com/Merchant/Index.aspx'

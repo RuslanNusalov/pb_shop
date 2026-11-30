@@ -1,8 +1,32 @@
-{% extends "main/base.html" %}
-{% load static %}
+{% extends 'base.html' %}
 
-{% block title %}Заказ успешно размещен{% endblock title %}
+{% block title %}Оплата прошла успешно{% endblock %}
 
 {% block content %}
-    {% include "payment/success_content.html" %}
-{% endblock content %}
+<main class="mx-auto px-4 sm:px-6 lg:px-8 py-8 max-w-2xl">
+    <div class="bg-white border-2 border-green-500 rounded-sm shadow-sm p-8 text-center">
+        <div class="inline-flex items-center justify-center w-16 h-16 bg-green-100 rounded-full mb-4">
+            <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
+            </svg>
+        </div>
+        <h1 class="text-2xl font-black text-black tracking-tight mb-2">ОПЛАТА ПРОШЛА УСПЕШНО!</h1>
+        <p class="text-gray-600 mb-6">
+            Спасибо за покупку! Мы уже начали собирать ваш заказ.
+        </p>
+        
+        {% if order %}
+        <div class="bg-gray-50 p-4 rounded-sm mb-6 text-left">
+            <p class="text-sm text-gray-700"><b>Номер заказа:</b> №{{ order.pk }}</p>
+            <p class="text-sm text-gray-700"><b>Сумма:</b> ₽{{ order.total|floatformat:0 }}</p>
+            <p class="text-sm text-gray-700 mt-2">Мы отправим вам уведомление на <b>{{ order.email }}</b>, когда заказ будет передан в доставку.</p>
+        </div>
+        {% endif %}
+
+        <a href="{% url 'main:index' %}" 
+           class="inline-block bg-black text-white py-3 px-8 font-bold hover:bg-gray-800 transition-colors rounded-sm">
+            НА ГЛАВНУЮ
+        </a>
+    </div>
+</main>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+
+{% block title %}Оплата заказа №{{ order.pk }}{% endblock %}
+
+{% block content %}
+<main class="mx-auto px-4 sm:px-6 lg:px-8 py-8 max-w-2xl">
+    <div class="bg-white border-2 border-black rounded-sm shadow-sm p-8">
+        
+        <div class="text-center mb-8">
+            <div class="inline-flex items-center justify-center w-16 h-16 bg-blue-50 rounded-full mb-4">
+                <svg class="w-8 h-8 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path>
+                </svg>
+            </div>
+            <h1 class="text-2xl font-black text-black tracking-tight">ЗАКАЗ №{{ order.pk }}</h1>
+            <p class="text-gray-600 mt-2">Спасибо за заказ! Осталось только оплатить.</p>
+        </div>
+
+        <div class="border-t border-b border-gray-200 py-4 mb-6 space-y-2">
+            <div class="flex justify-between text-sm">
+                <span class="text-gray-600">Товары:</span>
+                <span class="font-medium">₽{{ order.subtotal|floatformat:0 }}</span>
+            </div>
+            {% if order.promo_discount %}
+            <div class="flex justify-between text-sm text-green-600">
+                <span>Скидка:</span>
+                <span>-₽{{ order.promo_discount|floatformat:0 }}</span>
+            </div>
+            {% endif %}
+            <div class="flex justify-between text-lg font-bold border-t border-gray-200 pt-2 mt-2">
+                <span>К оплате:</span>
+                <span>₽{{ order.total|floatformat:0 }}</span>
+            </div>
+        </div>
+
+        <div class="bg-gray-50 p-4 rounded-sm mb-6">
+            <h3 class="font-bold text-black mb-2 text-sm">📦 Информация о доставке:</h3>
+            <p class="text-sm text-gray-700">{{ order.address }}</p>
+            <p class="text-sm text-gray-700 mt-1">📞 {{ order.phone }}</p>
+        </div>
+
+        <a href="{{ payment_url }}" 
+           class="block w-full bg-black text-white text-center py-4 px-6 font-bold hover:bg-gray-800 transition-colors rounded-sm">
+            ОПЛАТИТЬ ₽{{ order.total|floatformat:0 }}
+        </a>
+
+        <p class="text-xs text-gray-500 text-center mt-4">
+            Нажимая кнопку, вы перейдёте на защищённую страницу оплаты Robokassa
+        </p>
+    </div>
+</main>
+{% endblock %}
