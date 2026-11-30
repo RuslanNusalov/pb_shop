@@ -45,22 +45,13 @@ def generate_signature(out_sum, inv_id, password, is_out=True, shp=None):
 
 
 def get_payment_url(order, shp_extra=None):
-    """Формирует URL для редиректа клиента на оплату."""
+    """Формирует URL для редиректа клиента на оплату (БЕЗ Shp_ параметров)."""
     out_sum = f"{float(order.total):.2f}"
-    inv_id = str(order.pk)
+    inv_id = str(order.pk) # InvId УЖЕ содержит номер заказа!
     description = f"Заказ №{order.pk} в магазине Правый Берег"
     
-    # 🔥 ФОРМИРУЕМ Shp_ параметры
-    shp = {'Shp_order_id': inv_id}
-    
-    if shp_extra:
-        for k, v in shp_extra.items():
-            key = k if str(k).startswith('Shp_') else f'Shp_{k}'
-            shp[key] = str(v)
-    
-    print(f"📤 Shp параметры для URL: {shp}")
-    
-    signature = generate_signature(out_sum, inv_id, settings.ROBOKASSA_PASSWORD1, is_out=True, shp=shp)
+    # Генерируем подпись БЕЗ shp (shp=None). Это гарантирует отсутствие ошибки 29.
+    signature = generate_signature(out_sum, inv_id, settings.ROBOKASSA_PASSWORD1, is_out=True, shp=None)
     
     params = {
         'MerchantLogin': settings.ROBOKASSA_LOGIN,
@@ -75,16 +66,6 @@ def get_payment_url(order, shp_extra=None):
     if getattr(settings, 'ROBOKASSA_TEST_MODE', False):
         params['IsTest'] = '1'
     
-    # 🔥 ДОБАВЛЯЕМ Shp_ параметры в URL
-    for k, v in shp.items():
-        params[k] = v
-    
-    print(f"📦 Финальные параметры URL: {params}")
-    
     from urllib.parse import urlencode
     query = urlencode(params)
-    final_url = f"{settings.ROBOKASSA_BASE_URL}?{query}"
-    
-    print(f"🔗 ИТОГОВЫЙ URL: {final_url}")
-    
-    return final_url
+    return f"{settings.ROBOKASSA_BASE_URL}?{query}"
