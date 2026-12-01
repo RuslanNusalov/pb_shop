@@ -130,13 +130,13 @@
                         </div>
 
                         <!-- ЗАГЛУШКА: Самовывоз -->
-                        {% comment %} <div id="pickup-delivery-block" class="hidden pt-4 border-t border-gray-100">
+                        <div id="pickup-delivery-block" class="hidden pt-4 border-t border-gray-100">
                             <div class="p-4 bg-green-50 border border-green-200 rounded-sm">
                                 <p class="text-sm text-green-800 font-medium mb-1">🏪 Самовывоз из магазина</p>
                                 <p class="text-xs text-green-700 mb-2">г. Санкт-Петербург, ул. Примерная, д. 1</p>
                                 <p class="text-xs text-green-700">Ежедневно с 10:00 до 21:00. Бесплатно.</p>
                             </div>
-                        </div> {% endcomment %}
+                        </div>
                     </div>
 
                     <!-- Shipping Address (скрыт для Ozon и Самовывоза) -->
@@ -252,7 +252,17 @@
                     </div>
                 </div>
                 {% endif %}
-            
+                
+                <div class="bg-white p-6 shadow-sm border-l-4 border-black">
+                    <h2 class="text-lg font-bold text-black mb-4 tracking-wide">Способ оплаты</h2>
+                    <div class="bg-gray-50 p-4 rounded-sm mb-4">
+                        <div class="flex items-start space-x-3">
+                            <svg class="w-5 h-5 text-gray-700 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path>
+                            </svg>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- Right Column - Order Summary -->
