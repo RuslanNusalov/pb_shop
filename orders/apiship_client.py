@@ -139,3 +139,32 @@ class ApiShipClient:
                 break
 
         return {'rows': all_rows, 'meta': {'total': len(all_rows)}}
+
+
+    def create_order(self, order_data):
+        """
+        Создает заказ в ApiShip (включая Ozon Log).
+        order_data должен содержать структуру, соответствующую документации ApiShip.
+        """
+        url = f"{self.base_url}/orders"
+        
+        try:
+            logger.info(f"📤 ApiShip создание заказа: clientNumber={order_data['order'].get('clientNumber')}")
+            response = requests.post(url, json=order_data, headers=self._get_headers(), timeout=30)
+            
+            # ApiShip иногда возвращает 200 даже с ошибкой внутри JSON, проверяем это
+            result = response.json()
+            
+            if 'orderId' in result:
+                logger.info(f"✅ Заказ успешно создан в ApiShip, orderId: {result['orderId']}")
+                return {"success": True, "data": result}
+            else:
+                logger.error(f"❌ ApiShip вернул ошибку при создании заказа: {result}")
+                return {"success": False, "error": result.get('message', 'Неизвестная ошибка ApiShip'), "details": result}
+                
+        except requests.exceptions.HTTPError as e:
+            logger.error(f"❌ ApiShip HTTP ошибка при создании заказа: {e.response.status_code} - {e.response.text}")
+            return {"success": False, "error": f"HTTP {e.response.status_code}", "details": e.response.text}
+        except Exception as e:
+            logger.error(f"❌ ApiShip исключение при создании заказа: {e}")
+            return {"success": False, "error": str(e)}

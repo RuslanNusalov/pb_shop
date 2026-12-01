@@ -130,6 +130,13 @@ class Order(models.Model):
         verbose_name="Детали доставки Ozon",
         help_text="JSON: код ПВЗ, адрес курьера, сроки, данные сплитов"
     )
+
+    apiship_order_id = models.CharField(
+        'ID заказа в ApiShip', 
+        max_length=50, blank=True, 
+        null=True, 
+        help_text="Внутренний ID заказа в системе ApiShip"
+    )
     
     # ==========================================================
     # 💳 ОПЛАТА И СТАТУС

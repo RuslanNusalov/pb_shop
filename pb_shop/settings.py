@@ -180,7 +180,7 @@ OZON_OAUTH_CLIENT_ID = os.getenv('OZON_OAUTH_CLIENT_ID', '')
 OZON_OAUTH_CLIENT_SECRET = os.getenv('OZON_OAUTH_CLIENT_SECRET', '')
 OZON_OAUTH_REDIRECT_URI = os.getenv('OZON_OAUTH_REDIRECT_URI', '')
 
-OZON_TEST_WAREHOUSE_ID = os.getenv('OZON_TEST_WAREHOUSE_ID', '')
+OZON_WAREHOUSE_ID = os.getenv('OZON_WAREHOUSE_ID', '')
 OZON_TEST_SKU = os.getenv('OZON_TEST_SKU', '')
 
 
@@ -201,4 +201,3 @@ ROBOKASSA_PASSWORD2 = os.getenv('ROBOKASSA_PASSWORD2', '')  # Для серве�
 ROBOKASSA_TEST_MODE = os.getenv('ROBOKASSA_TEST_MODE', '1') == '1'
 ROBOKASSA_HASH_ALGO = os.getenv('ROBOKASSA_HASH_ALGO', 'sha256').lower()  # md5 или sha256
 ROBOKASSA_BASE_URL = 'https://auth.robokassa.ru/Merchant/Index.aspx'
-# ROBOKASSA_BASE_URL = 'https://auth-test.robokassa.ru/Merchant/Index.aspx' if ROBOKASSA_TEST_MODE else 'https://auth.robokassa.ru/Merchant/Index.aspx'
