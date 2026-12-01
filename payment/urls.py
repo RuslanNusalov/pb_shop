@@ -12,11 +12,6 @@ urlpatterns = [
     path('robokassa/result/', views.robokassa_result, name='robokassa_result'),
     path('success/', views.payment_success, name='payment_success'),
     path('fail/', views.payment_fail, name='payment_fail'),
-    
-    # Debug (удалить после тестирования!)
-    path('debug/signature/', views.debug_signature, name='debug_signature'),
-    path('clear-cache-temp/', views.clear_cache_temp, name='clear_cache_temp'),
-    
     # ==========================================
     # LEGACY: старые маршруты (для обратной совместимости)
     # ==========================================

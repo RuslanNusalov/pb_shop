@@ -2,9 +2,6 @@ import hashlib
 
 from django.conf import settings
 
-# Эта строка напечатается при запуске сервера. Если её нет в логах — файл не загрузился!
-print("✅✅✅ ФАЙЛ payment/robokassa.py УСПЕШНО ЗАГРУЖЕН! ✅✅✅")
-
 
 def generate_signature(out_sum, inv_id, password, is_out=True, shp=None):
     """

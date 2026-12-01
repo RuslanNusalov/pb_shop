@@ -63,7 +63,6 @@ def robokassa_result(request):
         if key.startswith('Shp_'):
             shp_params[key] = value
             
-    print(f"🔔 ROBOKASSA RESULT: OutSum={out_sum}, InvId={inv_id}")
 
     # Проверяем подпись (shp_params будет пустым, хеш сойдется идеально)
     expected_signature = generate_signature(
@@ -72,19 +71,19 @@ def robokassa_result(request):
     )
     
     if expected_signature.upper() != signature.upper():
-        print(f"❌ Неверная подпись. Ожидалось: {expected_signature}, получено: {signature}")
+        logger.error("❌ Неверная подпись ROBOKASSA!")
         return HttpResponse('bad sign')
     
     # 🔥 ИЩЕМ ЗАКАЗ ПО InvId (так как мы передали туда order.pk)
     try:
         order = Order.objects.get(pk=inv_id)
     except (Order.DoesNotExist, ValueError):
-        print(f"❌ Заказ #{inv_id} не найден")
+        logger.error(f"❌ Заказ #{inv_id} не найден")
         return HttpResponse('order not found')
     
     # Проверяем сумму
     if Decimal(out_sum) != order.total:
-        print(f"❌ Неверная сумма! Ожидалось: {order.total}, получено: {out_sum}")
+        logger.error(f"❌ Неверная сумма! Ожидалось: {order.total}, получено: {out_sum}")
         return HttpResponse('bad sum')
     
     # Обновляем статус заказа и платежа
@@ -103,7 +102,7 @@ def robokassa_result(request):
     payment.payment_method = request.POST.get('PaymentMethod', '')
     payment.save()
     
-    print(f"✅ Заказ #{order.pk} оплачен на сумму {out_sum} ₽")
+    logger.info(f"✅ Заказ #{order.pk} оплачен на сумму {out_sum} ₽")
     
     # Robokassa ожидает ответ "OK<InvId>"
     return HttpResponse(f'OK{inv_id}')
@@ -150,7 +149,7 @@ def payment_success(request):
             except Order.DoesNotExist:
                 pass
         else:
-            print(f"⚠️ Неверная подпись на SuccessURL для заказа {inv_id}")
+            logger.error(f"⚠️ Неверная подпись на SuccessURL для заказа {inv_id}")
     
     return render(request, 'payment/success.html', context)
 
@@ -169,35 +168,6 @@ def payment_fail(request):
             pass
     
     return render(request, 'payment/fail.html', {'order': order})
-
-
-@require_GET
-def debug_signature(request):
-    """Временный endpoint для проверки подписи. УДАЛИТЬ ПОСЛЕ ТЕСТА!"""
-    if not request.user.is_superuser:
-        return HttpResponse('Только для админов', status=403)
-    
-    test_sum = '100.00'
-    test_inv = '999'
-    
-    sig_out = generate_signature(test_sum, test_inv, settings.ROBOKASSA_PASSWORD1, is_out=True)
-    sig_in = generate_signature(test_sum, test_inv, settings.ROBOKASSA_PASSWORD2, is_out=False)
-    
-    return HttpResponse(f"""
-    <pre style="font-family: monospace; padding: 20px;">
-    Алгоритм: {settings.ROBOKASSA_HASH_ALGO}
-    Тестовая сумма: {test_sum}
-    Тестовый InvId: {test_inv}
-    
-    Подпись исходящая (Password1): {sig_out}
-    Подпись входящая (Password2):  {sig_in}
-    
-    Password1: {'✅ настроен' if settings.ROBOKASSA_PASSWORD1 else '❌ НЕ НАСТРОЕН!'}
-    Password2: {'✅ настроен' if settings.ROBOKASSA_PASSWORD2 else '❌ НЕ НАСТРОЕН!'}
-    Test mode: {'🧪 ВКЛЮЧЁН' if settings.ROBOKASSA_TEST_MODE else '🔥 Боевой режим'}
-    </pre>
-    """)
-
 
 # ==========================================
 # LEGACY: старые views для обратной совместимости
@@ -233,14 +203,3 @@ def payment_expired(request, order_id):
     """
     order = get_object_or_404(Order, pk=order_id)
     return render(request, 'payment/expired.html', {'order': order})
-
-
-
-@require_GET
-def clear_cache_temp(request):
-    """ВРЕМЕННЫЙ endpoint для очистки кэша. УДАЛИТЬ ПОСЛЕ ИСПОЛЬЗОВАНИЯ!"""
-    if not request.user.is_superuser:
-        return HttpResponse('Только для админов', status=403)
-    from django.core.cache import cache
-    cache.clear()
-    return HttpResponse('✅ Кэш очищен')
