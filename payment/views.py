@@ -131,7 +131,7 @@ def robokassa_result(request):
                         qty = max(int(getattr(item, 'quantity', 1) or 1), 1)
                         total_weight += item_weight_g * qty
                         
-                        articul = str(getattr(product, 'ozon_offer_id', '') or getattr(product, 'sku', '') or str(getattr(product, 'id', '')))
+                        articul = str(getattr(product, 'ozon_offer_id', '') or getattr(product, 'ozon_sku', '') or str(getattr(product, 'id', '')))
 
                         # 🔥 Оценочная стоимость за единицу (число, не строка!)
                         item_price = float(getattr(item, 'price', 0) or 0)
