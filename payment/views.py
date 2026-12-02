@@ -169,9 +169,8 @@ def robokassa_result(request):
                     )
                     total_items_assessed_cost = max(float(total_items_assessed_cost), 1.0)
 
-                    # 🔥 Функция для очистки формата числа: 2800.0 -> 2800, 2800.50 -> 2800.5
-                    def clean_number(val):
-                        return int(val) if val.is_integer() else val
+                    # 🔥 Форматируем как СТРОКУ с двумя знаками после точки (требование валидатора ApiShip/Ozon)
+                    assessed_cost_str = f"{total_items_assessed_cost:.2f}"
 
                     apiship_payload = {
                         "order": {
@@ -184,9 +183,11 @@ def robokassa_result(request):
                             "pointOutId": int(point_id_int)
                         },
                         "cost": {
-                            # 🔥 ТЕПЕРЬ ЭТО БУДЕТ 2800, а не 2800.0
-                            "assessedCost": clean_number(total_items_assessed_cost),
-                            "codCost": 0  # 🔥 Целое число 0, а не 0.0
+                            # 🔥 СТРОКА "900.00", а не число 900 или 900.0
+                            "assessedCost": assessed_cost_str,
+                            "codCost": "0.00",
+                            "deliveryCost": "0.00",
+                            "paymentMethod": 4  # 4 = Безналичная оплата (так как уже оплачено через Robokassa)
                         },
                         "sender": {
                             "contactName": "Правый Берег",
@@ -215,9 +216,9 @@ def robokassa_result(request):
                         }]
                     }
                     
-                    # Также очистим числа в items
+                    # 🔥 Также форматируем assessedCost внутри items как строку "900.00"
                     for item in apiship_payload["places"][0]["items"]:
-                        item["assessedCost"] = clean_number(item["assessedCost"])
+                        item["assessedCost"] = f"{float(item['assessedCost']):.2f}"
                         item["weight"] = int(item["weight"])
                         item["quantity"] = int(item["quantity"])
                     
@@ -236,8 +237,6 @@ def robokassa_result(request):
                         print(f"✅ УСПЕХ: Заказ #{order.pk} передан в ApiShip, ID: {order.apiship_order_id}")
                     else:
                         print(f"❌ ОШИБКА APISHIP: {apiship_result.get('error')} | Детали: {apiship_result.get('details')}")
-                else:
-                    print("⚠️ Пропуск отправки в ApiShip: некорректный pointOutId")
                     
             except Exception as e:
                 import traceback
