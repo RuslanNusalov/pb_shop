@@ -178,6 +178,14 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
                     ozon_point_id=form_data.get('ozon_point_id', ''),
                     ozon_point_name=form_data.get('ozon_point_name', ''),
                 )
+                # 🔥 ДОБАВЛЕНО: Сохраняем tariff_id для ApiShip
+                if delivery_method == 'ozon':
+                    raw_tariff_id = form_data.get('ozon_tariff_id', '')
+                    try:
+                        order.ozon_tariff_id = int(raw_tariff_id)
+                        order.save(update_fields=['ozon_tariff_id'])
+                    except (ValueError, TypeError):
+                        print(f"⚠️ Не удалось сохранить tariff_id: {raw_tariff_id}")
 
                 # 5. Создание товаров заказа и списание остатков
                 for item in cart_items:

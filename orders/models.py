@@ -144,6 +144,12 @@ class Order(models.Model):
         help_text="JSON: код ПВЗ, адрес курьера, сроки, данные сплитов"
     )
 
+    ozon_tariff_id = models.PositiveIntegerField(
+        blank=True, 
+        null=True, 
+        verbose_name="ID тарифа Ozon (ApiShip)"
+    )
+
     apiship_order_id = models.CharField(
         'ID заказа в ApiShip', 
         max_length=50, blank=True, 

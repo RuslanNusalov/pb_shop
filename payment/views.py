@@ -119,8 +119,6 @@ def robokassa_result(request):
             print("✅ DEBUG: Условие выполнено! Начинаем создание заказа в ApiShip...")
             
             try:
-                from orders.apiship_client import ApiShipClient, normalize_phone_for_ozon
-                
                 total_weight = 500
                 order_items_for_api = []
                 order_items = getattr(order, 'items', getattr(order, 'order_items', None))
@@ -139,7 +137,7 @@ def robokassa_result(request):
                             "description": str(getattr(product, 'name', 'Товар'))[:100],
                             "quantity": qty,
                             "weight": item_weight_g,
-                            "assessedCost": max(float(getattr(item, 'price', 0) or 0), 1.0)
+                            "assessedCost": f"{max(float(getattr(item, 'price', 0) or 0), 1.0):.2f}"
                         })
 
                 # Безопасное преобразование ID в int
@@ -156,12 +154,12 @@ def robokassa_result(request):
                             "providerKey": "ozonlog",
                             "pickupType": 2,
                             "deliveryType": 2,
-                            "tariffId": 1,
+                            "tariffId": getattr(order, 'ozon_tariff_id', 1) or 1,
                             "weight": total_weight,
                             "pointOutId": point_id_int
                         },
                         "cost": {
-                            "assessedCost": max(float(order.total), 1.0),
+                            "assessedCost": f"{max(float(order.total), 1.0):.2f}",
                             "codCost": 0.0
                         },
                         "sender": {
@@ -170,7 +168,11 @@ def robokassa_result(request):
                             "countryCode": "RU",
                             "region": "Санкт-Петербург",
                             "city": "Санкт-Петербург",
-                            "addressString": "Санкт-Петербург"
+                            "street": "Кузнецовская улица",
+                            "house": "58",
+                            "block": "1",
+                            # Полный адрес склада Ozon, куда вы привозите заказы
+                            "addressString": "Россия, Санкт-Петербург, Кузнецовская улица, 58, корпус 1"
                         },
                         "recipient": {
                             "contactName": str(getattr(order, 'first_name', 'Получатель') + ' ' + getattr(order, 'last_name', '')).strip()[:100],
