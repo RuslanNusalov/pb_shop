@@ -132,12 +132,17 @@ def robokassa_result(request):
                         total_weight += item_weight_g * qty
                         
                         articul = str(getattr(product, 'ozon_offer_id', '') or getattr(product, 'sku', '') or str(getattr(product, 'id', '')))
+
+                        # 🔥 Оценочная стоимость за единицу (число, не строка!)
+                        item_price = float(getattr(item, 'price', 0) or 0)
+                        item_assessed_cost = max(item_price, 1.0)  # Минимум 1 рубль
+
                         order_items_for_api.append({
                             "articul": articul[:100],
                             "description": str(getattr(product, 'name', 'Товар'))[:100],
                             "quantity": qty,
                             "weight": item_weight_g,
-                            "assessedCost": f"{max(float(getattr(item, 'price', 0) or 0), 1.0):.2f}"
+                            "assessedCost": item_assessed_cost
                         })
 
                 # Безопасное преобразование ID в int
@@ -146,6 +151,15 @@ def robokassa_result(request):
                 except (ValueError, TypeError):
                     print(f"⚠️ Неверный формат ozon_point_id: {o_point_id}")
                     point_id_int = 0
+
+                                # 🔥 Считаем общую оценочную стоимость как СУММУ по товарам
+                # Это критически важно: сумма item.assessedCost * quantity должна равняться cost.assessedCost
+                total_assessed_cost = sum(
+                    item_data["assessedCost"] * item_data["quantity"] 
+                    for item_data in order_items_for_api
+                )
+                # Гарантируем минимум 1 рубль
+                total_assessed_cost = max(total_assessed_cost, 1.0)
 
                 if point_id_int > 0:
                     apiship_payload = {
@@ -159,7 +173,8 @@ def robokassa_result(request):
                             "pointOutId": point_id_int
                         },
                         "cost": {
-                            "assessedCost": f"{max(float(order.total), 1.0):.2f}",
+                            # 🔥 ЧИСЛО, не строка! И равно сумме по товарам
+                            "assessedCost": total_assessed_cost,
                             "codCost": 0.0
                         },
                         "sender": {
@@ -171,7 +186,6 @@ def robokassa_result(request):
                             "street": "Кузнецовская улица",
                             "house": "58",
                             "block": "1",
-                            # Полный адрес склада Ozon, куда вы привозите заказы
                             "addressString": "Россия, Санкт-Петербург, Кузнецовская улица, 58, корпус 1"
                         },
                         "recipient": {
