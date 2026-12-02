@@ -60,6 +60,12 @@ def robokassa_result(request):
         out_sum = request.POST.get('OutSum', '')
         inv_id = request.POST.get('InvId', '')
         signature = request.POST.get('SignatureValue', '')
+
+        # Собираем Shp_ параметры (если вдруг они есть, но мы их не отправляем, так что будет пусто)
+        shp_params = {}
+        for key, value in request.POST.items():
+            if key.startswith('Shp_'):
+                shp_params[key] = value
         
         print(f"📥 Получены данные от Robokassa: OutSum={out_sum}, InvId={inv_id}")
 
@@ -103,11 +109,13 @@ def robokassa_result(request):
         # ==========================================
         # ПРОВЕРКА ОТПРАВКИ В APISHIP
         # ==========================================
-        d_method = getattr(order, 'delivery_method', 'НЕ НАЙДЕНО')
-        o_point = getattr(order, 'ozon_point_id', 'НЕ НАЙДЕНО')
-        print(f"🔍 DEBUG CHECK: delivery_method='{d_method}' | ozon_point_id='{o_point}'")
+        d_method = getattr(order, 'delivery_method', '')
+        o_point_id = getattr(order, 'ozon_point_id', '')
+        
+        print(f"🔍 DEBUG CHECK: delivery_method='{d_method}' | ozon_point_id='{o_point_id}'")
 
-        if str(d_method).lower() == 'ozon' and o_point and str(o_point).strip() != 'НЕ НАЙДЕНО':
+        # Проверяем, содержит ли способ доставки слово 'ozon' и что ID пункта выдачи не пустой
+        if 'ozon' in str(d_method).lower() and o_point_id and str(o_point_id).strip():
             print("✅ DEBUG: Условие выполнено! Начинаем создание заказа в ApiShip...")
             
             try:
@@ -134,54 +142,64 @@ def robokassa_result(request):
                             "assessedCost": max(float(getattr(item, 'price', 0) or 0), 1.0)
                         })
 
-                apiship_payload = {
-                    "order": {
-                        "clientNumber": str(order.pk),
-                        "providerKey": "ozonlog",
-                        "pickupType": 2,
-                        "deliveryType": 2,
-                        "tariffId": 1,
-                        "weight": total_weight,
-                        "pointOutId": int(o_point)
-                    },
-                    "cost": {
-                        "assessedCost": max(float(order.total), 1.0),
-                        "codCost": 0.0
-                    },
-                    "sender": {
-                        "contactName": "Правый Берег",
-                        "phone": "+79626940047",
-                        "countryCode": "RU",
-                        "region": "Санкт-Петербург",
-                        "city": "Санкт-Петербург",
-                        "addressString": "Санкт-Петербург"
-                    },
-                    "recipient": {
-                        "contactName": str(getattr(order, 'name', 'Получатель')).strip()[:100],
-                        "phone": normalize_phone_for_ozon(getattr(order, 'phone', '')),
-                        "email": str(getattr(order, 'email', '')).strip(),
-                        "countryCode": "RU",
-                        "region": str(getattr(order, 'region', 'Не указан')).strip(),
-                        "city": str(getattr(order, 'city', 'Не указан')).strip(),
-                        "addressString": str(getattr(order, 'address', 'ПВЗ Ozon')).strip()
-                    },
-                    "places": [{
-                        "placeNumber": str(order.pk),
-                        "weight": total_weight,
-                        "items": order_items_for_api
-                    }]
-                }
-                
-                print(f"📤 DEBUG: Отправляем запрос в ApiShip...")
-                apiship_client = ApiShipClient()
-                apiship_result = apiship_client.create_order(apiship_payload)
-                
-                if apiship_result.get("success"):
-                    order.apiship_order_id = str(apiship_result["data"]["orderId"])
-                    order.save(update_fields=['apiship_order_id'])
-                    print(f"✅ УСПЕХ: Заказ #{order.pk} передан в ApiShip, ID: {order.apiship_order_id}")
+                # Безопасное преобразование ID в int
+                try:
+                    point_id_int = int(o_point_id)
+                except (ValueError, TypeError):
+                    print(f"⚠️ Неверный формат ozon_point_id: {o_point_id}")
+                    point_id_int = 0
+
+                if point_id_int > 0:
+                    apiship_payload = {
+                        "order": {
+                            "clientNumber": str(order.pk),
+                            "providerKey": "ozonlog",
+                            "pickupType": 2,
+                            "deliveryType": 2,
+                            "tariffId": 1,
+                            "weight": total_weight,
+                            "pointOutId": point_id_int
+                        },
+                        "cost": {
+                            "assessedCost": max(float(order.total), 1.0),
+                            "codCost": 0.0
+                        },
+                        "sender": {
+                            "contactName": "Правый Берег",
+                            "phone": "+79626940047",
+                            "countryCode": "RU",
+                            "region": "Санкт-Петербург",
+                            "city": "Санкт-Петербург",
+                            "addressString": "Санкт-Петербург"
+                        },
+                        "recipient": {
+                            "contactName": str(getattr(order, 'first_name', 'Получатель') + ' ' + getattr(order, 'last_name', '')).strip()[:100],
+                            "phone": normalize_phone_for_ozon(getattr(order, 'phone', '')),
+                            "email": str(getattr(order, 'email', '')).strip(),
+                            "countryCode": "RU",
+                            "region": str(getattr(order, 'region', 'Не указан')).strip(),
+                            "city": str(getattr(order, 'city', 'Не указан')).strip(),
+                            "addressString": str(getattr(order, 'address', 'ПВЗ Ozon')).strip()
+                        },
+                        "places": [{
+                            "placeNumber": str(order.pk),
+                            "weight": total_weight,
+                            "items": order_items_for_api
+                        }]
+                    }
+                    
+                    print(f"📤 DEBUG: Отправляем запрос в ApiShip...")
+                    apiship_client = ApiShipClient()
+                    apiship_result = apiship_client.create_order(apiship_payload)
+                    
+                    if apiship_result.get("success"):
+                        order.apiship_order_id = str(apiship_result["data"]["orderId"])
+                        order.save(update_fields=['apiship_order_id'])
+                        print(f"✅ УСПЕХ: Заказ #{order.pk} передан в ApiShip, ID: {order.apiship_order_id}")
+                    else:
+                        print(f"❌ ОШИБКА APISHIP: {apiship_result.get('error')} | Детали: {apiship_result.get('details')}")
                 else:
-                    print(f"❌ ОШИБКА APISHIP: {apiship_result.get('error')} | Детали: {apiship_result.get('details')}")
+                    print("⚠️ Пропуск отправки в ApiShip: некорректный pointOutId")
                     
             except Exception as e:
                 import traceback
@@ -190,6 +208,7 @@ def robokassa_result(request):
         else:
             print(f"⚠️ DEBUG: Условие НЕ выполнено. Пропускаем ApiShip.")
 
+        # 🔥 КРИТИЧЕСКИ ВАЖНО: Сообщаем Robokassa, что всё прошло успешно!
         return HttpResponse(f'OK{inv_id}')
 
     except Exception as e:

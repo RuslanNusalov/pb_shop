@@ -107,6 +107,19 @@ class Order(models.Model):
         default='pickup',
         verbose_name="Способ доставки"
     )
+
+    ozon_point_id = models.CharField(
+        max_length=50, 
+        blank=True, 
+        null=True, 
+        verbose_name="ID пункта выдачи Ozon (ApiShip)"
+    )
+    ozon_point_name = models.CharField(
+        max_length=255, 
+        blank=True, 
+        null=True, 
+        verbose_name="Название пункта выдачи Ozon"
+    )
     
     # Поля для Ozon Доставки
     ozon_order_id = models.CharField(

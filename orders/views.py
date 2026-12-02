@@ -174,6 +174,9 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
                     promo_discount=discount,
                     promo_code=cart.promo_code,
                     total=final_total,
+                    delivery_method=delivery_method,
+                    ozon_point_id=form_data.get('ozon_point_id', ''),
+                    ozon_point_name=form_data.get('ozon_point_name', ''),
                 )
 
                 # 5. Создание товаров заказа и списание остатков
