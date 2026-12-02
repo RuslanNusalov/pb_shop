@@ -162,19 +162,27 @@ def robokassa_result(request):
                 total_assessed_cost = max(total_assessed_cost, 1.0)
 
                 if point_id_int > 0:
+                    # 1. Жёстко гарантируем, что оценочная стоимость - это число > 0
+                    try:
+                        total_assessed = float(order.total)
+                    except (ValueError, TypeError):
+                        total_assessed = 1.0
+                    
+                    total_assessed_cost = max(total_assessed, 1.0)
+
                     apiship_payload = {
                         "order": {
                             "clientNumber": str(order.pk),
                             "providerKey": "ozonlog",
                             "pickupType": 2,
                             "deliveryType": 2,
-                            "tariffId": getattr(order, 'ozon_tariff_id', 1) or 1,
-                            "weight": total_weight,
-                            "pointOutId": point_id_int
+                            "tariffId": int(getattr(order, 'ozon_tariff_id', 1) or 1),
+                            "weight": int(total_weight),
+                            "pointOutId": int(point_id_int)
                         },
                         "cost": {
-                            # 🔥 ЧИСЛО, не строка! И равно сумме по товарам
-                            "assessedCost": total_assessed_cost,
+                            # 🔥 ЯВНОЕ ЧИСЛО (float), не строка!
+                            "assessedCost": float(total_assessed_cost),
                             "codCost": 0.0
                         },
                         "sender": {
@@ -199,10 +207,16 @@ def robokassa_result(request):
                         },
                         "places": [{
                             "placeNumber": str(order.pk),
-                            "weight": total_weight,
+                            "weight": int(total_weight),
                             "items": order_items_for_api
                         }]
                     }
+                    
+                    # 🔥 ОТЛАДКА: Печатаем точный JSON, который уйдет в ApiShip
+                    import json
+                    print("🔥🔥🔥 PAYLOAD ДЛЯ APISHIP:")
+                    print(json.dumps(apiship_payload, indent=2, ensure_ascii=False))
+                    print("🔥🔥🔥 КОНЕЦ PAYLOAD 🔥🔥🔥")
                     
                     print(f"📤 DEBUG: Отправляем запрос в ApiShip...")
                     apiship_client = ApiShipClient()
