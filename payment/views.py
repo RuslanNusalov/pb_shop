@@ -162,13 +162,14 @@ def robokassa_result(request):
                 total_assessed_cost = max(total_assessed_cost, 1.0)
 
                 if point_id_int > 0:
-                    # 1. Жёстко гарантируем, что оценочная стоимость - это число > 0
-                    try:
-                        total_assessed = float(order.total)
-                    except (ValueError, TypeError):
-                        total_assessed = 1.0
+                    # 🔥 1. Рассчитываем общую оценочную стоимость КАК СУММУ по товарам
+                    total_items_assessed_cost = sum(
+                        item_data["assessedCost"] * item_data["quantity"] 
+                        for item_data in order_items_for_api
+                    )
                     
-                    total_assessed_cost = max(total_assessed, 1.0)
+                    # Гарантируем минимум 1 рубль
+                    total_items_assessed_cost = max(float(total_items_assessed_cost), 1.0)
 
                     apiship_payload = {
                         "order": {
@@ -181,8 +182,8 @@ def robokassa_result(request):
                             "pointOutId": int(point_id_int)
                         },
                         "cost": {
-                            # 🔥 ЯВНОЕ ЧИСЛО (float), не строка!
-                            "assessedCost": float(total_assessed_cost),
+                            # 🔥 2. ТЕПЕРЬ ОНИ ИДЕАЛЬНО СОВПАДАЮТ!
+                            "assessedCost": total_items_assessed_cost,
                             "codCost": 0.0
                         },
                         "sender": {
@@ -212,7 +213,6 @@ def robokassa_result(request):
                         }]
                     }
                     
-                    # 🔥 ОТЛАДКА: Печатаем точный JSON, который уйдет в ApiShip
                     import json
                     print("🔥🔥🔥 PAYLOAD ДЛЯ APISHIP:")
                     print(json.dumps(apiship_payload, indent=2, ensure_ascii=False))
