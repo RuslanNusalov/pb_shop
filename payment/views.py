@@ -162,14 +162,16 @@ def robokassa_result(request):
                 total_assessed_cost = max(total_assessed_cost, 1.0)
 
                 if point_id_int > 0:
-                    # 🔥 1. Рассчитываем общую оценочную стоимость КАК СУММУ по товарам
+                    # 1. Рассчитываем общую оценочную стоимость
                     total_items_assessed_cost = sum(
                         item_data["assessedCost"] * item_data["quantity"] 
                         for item_data in order_items_for_api
                     )
-                    
-                    # Гарантируем минимум 1 рубль
                     total_items_assessed_cost = max(float(total_items_assessed_cost), 1.0)
+
+                    # 🔥 Функция для очистки формата числа: 2800.0 -> 2800, 2800.50 -> 2800.5
+                    def clean_number(val):
+                        return int(val) if val.is_integer() else val
 
                     apiship_payload = {
                         "order": {
@@ -182,9 +184,9 @@ def robokassa_result(request):
                             "pointOutId": int(point_id_int)
                         },
                         "cost": {
-                            # 🔥 2. ТЕПЕРЬ ОНИ ИДЕАЛЬНО СОВПАДАЮТ!
-                            "assessedCost": total_items_assessed_cost,
-                            "codCost": 0.0
+                            # 🔥 ТЕПЕРЬ ЭТО БУДЕТ 2800, а не 2800.0
+                            "assessedCost": clean_number(total_items_assessed_cost),
+                            "codCost": 0  # 🔥 Целое число 0, а не 0.0
                         },
                         "sender": {
                             "contactName": "Правый Берег",
@@ -212,6 +214,12 @@ def robokassa_result(request):
                             "items": order_items_for_api
                         }]
                     }
+                    
+                    # Также очистим числа в items
+                    for item in apiship_payload["places"][0]["items"]:
+                        item["assessedCost"] = clean_number(item["assessedCost"])
+                        item["weight"] = int(item["weight"])
+                        item["quantity"] = int(item["quantity"])
                     
                     import json
                     print("🔥🔥🔥 PAYLOAD ДЛЯ APISHIP:")
