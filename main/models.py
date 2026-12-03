@@ -69,7 +69,11 @@ class Product(models.Model):
     color = models.CharField(max_length=80)
     price = models.DecimalField(max_digits=10, decimal_places=2)
     description = models.TextField(blank=True)
-    main_image = models.ImageField(upload_to='products/', max_length=255)
+    main_image = models.ImageField(
+        upload_to='products/main/', 
+        max_length=255, 
+        verbose_name='Главное изображение'
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     is_active = models.BooleanField(default=True)
@@ -78,11 +82,29 @@ class Product(models.Model):
         if not self.slug:
             self.slug = slugify(self.name)
         
-        # Применяем изменение размера к главному изображению
-        if self.main_image:
+        if self.main_image and self._should_resize_image():
             resize_image(self.main_image)
             
         super().save(*args, **kwargs)
+    
+    def _should_resize_image(self):
+        """
+        Проверяет, нужно ли ресайзить изображение.
+        Возвращает True только если:
+        1. Товар новый (нет в базе)
+        2. Или поле main_image реально изменилось
+        """
+        # Если товар новый — ресайзим
+        if self.pk is None:
+            return True
+        
+        try:
+            # Берём старое значение из базы
+            old_instance = Product.objects.get(pk=self.pk)
+            # Сравниваем имена файлов (если имя изменилось — файл новый)
+            return old_instance.main_image.name != self.main_image.name
+        except Product.DoesNotExist:
+            return True
 
     class Meta:
         verbose_name = "Товар"
@@ -120,16 +142,29 @@ class ProductImage(models.Model):
     product = models.ForeignKey(
         Product, on_delete=models.CASCADE, related_name='images'
     )
-    image = models.ImageField(upload_to='products/extra/')
+    image = models.ImageField(
+        upload_to='products/extra/',
+        max_length=255,
+        verbose_name="Дополнительное изображение"
+    )
 
     def save(self, *args, **kwargs):
-        # Применяем изменение размера к дополнительным изображениям
-        if self.image:
+        # 🔥 Ресайзим только при реальном изменении
+        if self.image and self._should_resize_image():
             resize_image(self.image)
         super().save(*args, **kwargs)
+    
+    def _should_resize_image(self):
+        if self.pk is None:
+            return True
+        try:
+            old_instance = ProductImage.objects.get(pk=self.pk)
+            return old_instance.image.name != self.image.name
+        except ProductImage.DoesNotExist:
+            return True
 
     class Meta:
-        ordering = ['id']  # Гарантирует порядок по ID
+        ordering = ['id']
 
 
 class Banner(models.Model):

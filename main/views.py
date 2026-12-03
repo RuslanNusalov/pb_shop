@@ -180,8 +180,8 @@ from main.models import Product
 def temp_clean_broken_images(request):
     """ВРЕМЕННАЯ функция для очистки битых изображений. УДАЛИТЬ ПОСЛЕ ИСПОЛЬЗОВАНИЯ!"""
     
-    # Ищем товары с рекурсивными путями
-    broken_products = Product.objects.filter(image__contains='products/main/products')
+    # 🔥 ИСПРАВЛЕНО: используем main_image вместо image
+    broken_products = Product.objects.filter(main_image__contains='products/main/products')
     count = broken_products.count()
     
     if count == 0:
@@ -193,15 +193,15 @@ def temp_clean_broken_images(request):
     
     for product in broken_products:
         try:
-            old_path = product.image.name if product.image else 'нет файла'
+            old_path = product.main_image.name if product.main_image else 'нет файла'
             
             # Удаляем файл
-            if product.image:
-                product.image.delete(save=False)
+            if product.main_image:
+                product.main_image.delete(save=False)
             
-            # Очищаем поле
-            product.image = ''
-            product.save(update_fields=['image'])
+            # Очищаем поле в базе
+            product.main_image = ''
+            product.save(update_fields=['main_image'])
             
             result.append(f"<li>✅ <b>{product.name}</b> (ID: {product.pk})<br><small>Было: {old_path}</small></li>")
             fixed += 1
