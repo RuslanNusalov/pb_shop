@@ -18,12 +18,12 @@
         <!-- Product Images -->
         <div class="space-y-4">
             <!-- Main Image -->
-            <div class="aspect-[3/4] overflow-hidden bg-gray-100 rounded-lg">
+            <div class="aspect-[3/4] overflow-hidden bg-gray-100 rounded-lg mb-3 max-w-md mx-auto">
                 {% if product.main_image %}
                     <img id="main-product-image" 
                          src="{{ product.main_image.url }}" 
                          alt="{{ product.name }}" 
-                         class="w-full h-full object-contain transition-transform duration-300 hover:scale-105">
+                         class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
                 {% else %}
                     <div class="w-full h-full bg-gray-200 flex items-center justify-center">
                         <span class="text-gray-400 text-sm">Нет изображения</span>
@@ -160,7 +160,7 @@
                              class="product-image w-full h-full object-contain group-hover:scale-105 transition-transform duration-300">
                     {% else %}
                         <div class="bg-gray-200 flex items-center justify-center h-full">
-                            <span class="text-gray-400 text-sm">Нет фото</span>
+                            <span class="text-gray-400 text-sm">Нет изображения</span>
                         </div>
                     {% endif %}
                 </div>
