@@ -272,15 +272,6 @@ def cancel_order(request, order_id):
     
     return redirect('orders:order_detail', order_id=order.id)
 
-@require_GET
-def temp_clear_cache(request):
-    if not request.user.is_superuser:
-        return HttpResponse("Только для админов", status=403)
-    from django.core.cache import cache
-    cache.clear()
-    return HttpResponse("✅ Кэш Django очищен")
-
-
 def _norm(s):
     s = (s or '').lower().replace('ё', 'е')
     s = re.sub(r'\b(ул|улица|проспект|пр-т|пр|переулок|пер|шоссе|ш|бульвар|б-р|набережная|наб|дом|д|корпус|к|строение|стр)\b\.?', ' ', s)

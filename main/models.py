@@ -73,12 +73,6 @@ class Product(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     is_active = models.BooleanField(default=True)
-    ozon_sku = models.CharField(
-        max_length=20,
-        blank=True,
-        null=True,
-        help_text="Числовой SKU товара на Ozon (для расчёта доставки)"
-    )
 
     def save(self, *args, **kwargs):
         if not self.slug:
@@ -104,6 +98,14 @@ class ProductSize(models.Model):
     )
     size = models.ForeignKey(Size, on_delete=models.CASCADE)
     stock = models.PositiveIntegerField(default=0)
+    ozon_sku = models.CharField(
+        max_length=50,
+        blank=True,
+        null=True,
+        verbose_name="Ozon SKU",
+        help_text="Числовой SKU товара на Ozon для этого размера (для расчёта доставки и отправки заказов)"
+    )
+    
 
     class Meta:
         constraints = [
