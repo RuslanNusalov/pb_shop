@@ -17,4 +17,6 @@ urlpatterns = [
     path('privacy-policy/', 
          TemplateView.as_view(template_name='main/privacy_policy.html'), 
          name='privacy_policy'),
+    path('temp/clean-images/', views.temp_clean_broken_images, name='temp_clean_images'),
+
 ]

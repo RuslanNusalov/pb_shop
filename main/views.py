@@ -169,4 +169,50 @@ class ProductDetailView(WishlistContextMixin, DetailView):
     #     if request.headers.get('HX-Request'):
     #         return TemplateResponse(request, self.partial_template_name, self.get_context_data())
     #     return super().get(request, *args, **kwargs)
+
+from django.contrib.admin.views.decorators import staff_member_required
+from django.http import HttpResponse
+
+from main.models import Product
+
+
+@staff_member_required
+def temp_clean_broken_images(request):
+    """ВРЕМЕННАЯ функция для очистки битых изображений. УДАЛИТЬ ПОСЛЕ ИСПОЛЬЗОВАНИЯ!"""
+    
+    # Ищем товары с рекурсивными путями
+    broken_products = Product.objects.filter(image__contains='products/main/products')
+    count = broken_products.count()
+    
+    if count == 0:
+        return HttpResponse("<h2>✅ Битых изображений не найдено. Всё чисто!</h2>")
+    
+    result = [f"<h2>🔍 Найдено {count} товаров с битыми путями</h2><ul>"]
+    fixed = 0
+    errors = 0
+    
+    for product in broken_products:
+        try:
+            old_path = product.image.name if product.image else 'нет файла'
+            
+            # Удаляем файл
+            if product.image:
+                product.image.delete(save=False)
+            
+            # Очищаем поле
+            product.image = ''
+            product.save(update_fields=['image'])
+            
+            result.append(f"<li>✅ <b>{product.name}</b> (ID: {product.pk})<br><small>Было: {old_path}</small></li>")
+            fixed += 1
+        except Exception as e:
+            result.append(f"<li>❌ <b>{product.name}</b> (ID: {product.pk}): {e}</li>")
+            errors += 1
+    
+    result.append("</ul>")
+    result.append(f"<h3>🎉 Готово! Исправлено: {fixed}, Ошибок: {errors}</h3>")
+    result.append("<p><b>💡 Теперь можно загрузить новые изображения в админке.</b></p>")
+    result.append("<p style='color:red;'><b>⚠️ ВАЖНО: Удалите этот endpoint после использования!</b></p>")
+    
+    return HttpResponse("\n".join(result))
     

@@ -69,7 +69,7 @@ class Product(models.Model):
     color = models.CharField(max_length=80)
     price = models.DecimalField(max_digits=10, decimal_places=2)
     description = models.TextField(blank=True)
-    main_image = models.ImageField(upload_to='products/main/')
+    main_image = models.ImageField(upload_to='products/', max_length=255)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     is_active = models.BooleanField(default=True)
