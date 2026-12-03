@@ -21,7 +21,7 @@
             <div class="aspect-[3/4] overflow-hidden bg-gray-100 rounded-lg mb-3 max-w-md mx-auto">
                 {% if product.main_image %}
                     <img id="main-product-image" 
-                         src="{{ product.main_image.url }}" 
+                         src="{{ product.main_image.url }}?v={{ product.updated_at|date:'U' }}"
                          alt="{{ product.name }}" 
                          class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
                 {% else %}
