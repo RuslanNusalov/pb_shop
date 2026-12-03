@@ -94,11 +94,29 @@
 
 <script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
 <script>
+    // 1. НАСТРОЙКИ ГЛАВНОГО БАННЕРА (замедлили и сделали плавнее)
     new Swiper('.main-swiper', {
         loop: true,
-        autoplay: { delay: 5000 },
-        navigation: { nextEl: '.swiper-button-next', prevEl: '.swiper-button-prev' },
+        autoplay: { 
+            delay: 7000, // 🔥 7 секунд (вместо 5), чтобы успеть прочитать текст
+            disableOnInteraction: false,
+        },
+        speed: 1200, // 🔥 Плавная анимация перехода (1.2 секунды)
+        effect: 'fade', // 🔥 Эффект плавного растворения (выглядит дороже и не "дёргает" текст)
+        fadeEffect: { 
+            crossFade: true 
+        },
+        navigation: { 
+            nextEl: '.swiper-button-next', 
+            prevEl: '.swiper-button-prev' 
+        },
+        pagination: {
+            el: '.swiper-pagination',
+            clickable: true,
+        },
     });
+
+    // 2. НАСТРОЙКИ СЛАЙДЕРА ТОВАРОВ (оставляем без изменений, как у вас было)
     new Swiper('.product-swiper', {
         slidesPerView: 2,
         spaceBetween: 16,
@@ -112,5 +130,4 @@
         },
     });
 </script>
-
 {% endblock %}
