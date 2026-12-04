@@ -68,10 +68,7 @@ def send_order_to_apiship(order):
                     "length": int(dims['length_cm']),
                     "width": int(dims['width_cm']),
                     "height": int(dims['height_cm']),
-                    # 🔥 ДОБАВЛЕНО: Реальная стоимость товара (не только оценочная!)
                     "assessedCost": max(item_price, 1.0),  # Оценочная стоимость
-                    "cost": max(item_price, 1.0),          # 🔥 Наложная стоимость (должна быть > 0)
-                    "costVat": -1,                         # 🔥 -1 = Без НДС (или 0 = НДС 0%)
                 })
         
         # 2. Умная сборка упаковки
@@ -101,12 +98,6 @@ def send_order_to_apiship(order):
         total_assessed_cost = max(float(total_assessed_cost), 1.0)
         assessed_cost_str = f"{total_assessed_cost:.2f}"
         
-        # 🔥 Сумма cost по всем товарам (для codCost)
-        total_items_cost = sum(
-            item_data["cost"] * item_data["quantity"] 
-            for item_data in order_items_for_api
-        )
-        cod_cost_str = f"{total_items_cost:.2f}"
         
         # 4. Преобразуем ID пункта выдачи
         try:
@@ -132,7 +123,7 @@ def send_order_to_apiship(order):
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
-                "codCost": cod_cost_str,  # 🔥 Теперь равно сумме cost товаров
+                "codCost": "0.00",
                 "deliveryCost": "0.00",
                 "paymentMethod": 4,
                 "isDeliveryPayedByRecipient": 0  # 🔥 Доставку платит отправитель (уже оплачена)
