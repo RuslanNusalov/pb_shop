@@ -1,0 +1,182 @@
+import logging
+
+from django.conf import settings
+
+from main.dimensions_config import (
+    CATEGORY_DIMENSIONS,
+    CLOTHING_COMPRESSION_RATIO,
+    DEFAULT_DIMENSIONS,
+    MIN_PACKAGE_HEIGHT_CM,
+    PACKAGING_WEIGHT_GRAMS,
+)
+
+from .apiship_client import ApiShipClient, normalize_phone_for_ozon
+
+logger = logging.getLogger(__name__)
+
+
+def send_order_to_apiship(order):
+    """
+    Отправляет заказ в ApiShip (Ozon) после успешной оплаты.
+    
+    Args:
+        order: Объект Order с заполненными данными
+        
+    Returns:
+        dict: {'success': bool, 'apiship_order_id': str|None, 'error': str|None}
+    """
+    # Проверяем, что это заказ с доставкой Ozon
+    d_method = getattr(order, 'delivery_method', '')
+    o_point_id = getattr(order, 'ozon_point_id', '')
+    
+    if 'ozon' not in str(d_method).lower() or not o_point_id:
+        logger.info(f"ℹ️ Заказ #{order.pk} не является Ozon-доставкой, пропускаем отправку в ApiShip")
+        return {'success': False, 'error': 'Не Ozon-доставка', 'apiship_order_id': None}
+    
+    try:
+        # 1. Собираем данные товаров
+        order_items_for_api = []
+        order_items = getattr(order, 'items', getattr(order, 'order_items', None))
+        
+        if not order_items:
+            logger.warning(f"⚠️ Заказ #{order.pk} не содержит товаров")
+            return {'success': False, 'error': 'Нет товаров в заказе', 'apiship_order_id': None}
+        
+        for item in order_items.all():
+            product = getattr(item, 'product', None)
+            qty = max(int(getattr(item, 'quantity', 1) or 1), 1)
+            item_price = float(getattr(item, 'price', 0) or 0)
+            
+            # Определяем габариты по категории
+            category = getattr(product, 'category', None)
+            category_slug = getattr(category, 'slug', '') if category else ''
+            dims = CATEGORY_DIMENSIONS.get(category_slug, DEFAULT_DIMENSIONS)
+            
+            item_weight_g = max(int(dims['weight_kg'] * 1000), 1)
+            
+            articul = str(
+                getattr(product, 'ozon_offer_id', '') or 
+                getattr(product, 'ozon_sku', '') or
+                str(getattr(product, 'id', ''))
+            )
+            
+            order_items_for_api.append({
+                "articul": articul[:100],
+                "description": str(getattr(product, 'name', 'Товар'))[:100],
+                "quantity": qty,
+                "weight": item_weight_g,
+                "length": int(dims['length_cm']),
+                "width": int(dims['width_cm']),
+                "height": int(dims['height_cm']),
+                "assessedCost": max(item_price, 1.0)
+            })
+        
+        # 2. Умная сборка упаковки
+        box_length = max(item['length'] for item in order_items_for_api)
+        box_width = max(item['width'] for item in order_items_for_api)
+        
+        raw_height_sum = sum(
+            item['height'] * item['quantity'] 
+            for item in order_items_for_api
+        )
+        box_height = max(
+            int(raw_height_sum * CLOTHING_COMPRESSION_RATIO),
+            MIN_PACKAGE_HEIGHT_CM
+        )
+        
+        items_total_weight = sum(
+            item['weight'] * item['quantity'] 
+            for item in order_items_for_api
+        )
+        box_weight = items_total_weight + PACKAGING_WEIGHT_GRAMS
+        
+        # 3. Общая оценочная стоимость
+        total_assessed_cost = sum(
+            item_data["assessedCost"] * item_data["quantity"] 
+            for item_data in order_items_for_api
+        )
+        total_assessed_cost = max(float(total_assessed_cost), 1.0)
+        assessed_cost_str = f"{total_assessed_cost:.2f}"
+        
+        # 4. Преобразуем ID пункта выдачи
+        try:
+            point_id_int = int(o_point_id)
+        except (ValueError, TypeError):
+            logger.error(f"❌ Неверный формат ozon_point_id: {o_point_id}")
+            return {'success': False, 'error': 'Неверный ID пункта выдачи', 'apiship_order_id': None}
+        
+        if point_id_int <= 0:
+            logger.error(f"❌ ozon_point_id <= 0: {point_id_int}")
+            return {'success': False, 'error': 'Неверный ID пункта выдачи', 'apiship_order_id': None}
+        
+        # 5. Формируем payload
+        apiship_payload = {
+            "order": {
+                "clientNumber": str(order.pk),
+                "providerKey": "ozonlog",
+                "pickupType": 2,
+                "deliveryType": 2,
+                "tariffId": int(getattr(order, 'ozon_tariff_id', 1) or 1),
+                "weight": int(box_weight),
+                "pointOutId": point_id_int
+            },
+            "cost": {
+                "assessedCost": assessed_cost_str,
+                "codCost": "0.00",
+                "deliveryCost": "0.00",
+                "paymentMethod": 4
+            },
+            "sender": {
+                "contactName": "Правый Берег",
+                "phone": "+79626940047",
+                "countryCode": "RU",
+                "region": "Санкт-Петербург",
+                "city": "Санкт-Петербург",
+                "street": "Кузнецовская улица",
+                "house": "58",
+                "block": "1",
+                "addressString": "Россия, Санкт-Петербург, Кузнецовская улица, 58, корпус 1"
+            },
+            "recipient": {
+                "contactName": str(getattr(order, 'first_name', 'Получатель') + ' ' + getattr(order, 'last_name', '')).strip()[:100],
+                "phone": normalize_phone_for_ozon(getattr(order, 'phone', '')),
+                "email": str(getattr(order, 'email', '')).strip(),
+                "countryCode": "RU",
+                "region": str(getattr(order, 'region', 'Не указан')).strip(),
+                "city": str(getattr(order, 'city', 'Не указан')).strip(),
+                "addressString": str(getattr(order, 'address', 'ПВЗ Ozon')).strip()
+            },
+            "places": [{
+                "placeNumber": str(order.pk),
+                "weight": int(box_weight),
+                "length": int(box_length),
+                "width": int(box_width),
+                "height": int(box_height),
+                "items": order_items_for_api
+            }]
+        }
+        
+        logger.info(f"📦 РАСЧЁТ УПАКОВКИ для заказа #{order.pk}: "
+                   f"длина={box_length}см, ширина={box_width}см, "
+                   f"высота={box_height}см (сырая={raw_height_sum}см × {CLOTHING_COMPRESSION_RATIO}), "
+                   f"вес={box_weight}г (товары={items_total_weight}г + пакет={PACKAGING_WEIGHT_GRAMS}г)")
+        
+        # 6. Отправляем в ApiShip
+        apiship_client = ApiShipClient()
+        apiship_result = apiship_client.create_order(apiship_payload)
+        
+        if apiship_result.get("success"):
+            apiship_order_id = str(apiship_result["data"]["orderId"])
+            order.apiship_order_id = apiship_order_id
+            order.save(update_fields=['apiship_order_id'])
+            logger.info(f"✅ Заказ #{order.pk} успешно передан в ApiShip, ID: {apiship_order_id}")
+            return {'success': True, 'apiship_order_id': apiship_order_id, 'error': None}
+        else:
+            error_msg = apiship_result.get('error')
+            error_details = apiship_result.get('details')
+            logger.error(f"❌ ApiShip ошибка для заказа #{order.pk}: {error_msg} | Детали: {error_details}")
+            return {'success': False, 'apiship_order_id': None, 'error': f"{error_msg}: {error_details}"}
+            
+    except Exception as e:
+        logger.exception(f"💥 Критическая ошибка при отправке заказа #{order.pk} в ApiShip: {e}")
+        return {'success': False, 'apiship_order_id': None, 'error': str(e)}
