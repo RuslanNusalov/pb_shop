@@ -61,15 +61,18 @@ def send_order_to_apiship(order):
             )
             
             order_items_for_api.append({
-                "articul": articul[:100],
-                "description": str(getattr(product, 'name', 'Товар'))[:100],
-                "quantity": qty,
-                "weight": item_weight_g,
-                "length": int(dims['length_cm']),
-                "width": int(dims['width_cm']),
-                "height": int(dims['height_cm']),
-                "assessedCost": max(item_price, 1.0)
-            })
+                    "articul": articul[:100],
+                    "description": str(getattr(product, 'name', 'Товар'))[:100],
+                    "quantity": qty,
+                    "weight": item_weight_g,
+                    "length": int(dims['length_cm']),
+                    "width": int(dims['width_cm']),
+                    "height": int(dims['height_cm']),
+                    # 🔥 ДОБАВЛЕНО: Реальная стоимость товара (не только оценочная!)
+                    "assessedCost": max(item_price, 1.0),  # Оценочная стоимость
+                    "cost": max(item_price, 1.0),          # 🔥 Наложная стоимость (должна быть > 0)
+                    "costVat": -1,                         # 🔥 -1 = Без НДС (или 0 = НДС 0%)
+                })
         
         # 2. Умная сборка упаковки
         box_length = max(item['length'] for item in order_items_for_api)

@@ -10,7 +10,6 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from orders.apiship_client import ApiShipClient, normalize_phone_for_ozon
 from orders.models import Order
 
 from .models import Payment
