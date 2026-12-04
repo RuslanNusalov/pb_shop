@@ -93,13 +93,20 @@ def send_order_to_apiship(order):
         )
         box_weight = items_total_weight + PACKAGING_WEIGHT_GRAMS
         
-        # 3. Общая оценочная стоимость
+        # 3. Общая оценочная стоимость и наложенный платёж
         total_assessed_cost = sum(
             item_data["assessedCost"] * item_data["quantity"] 
             for item_data in order_items_for_api
         )
         total_assessed_cost = max(float(total_assessed_cost), 1.0)
         assessed_cost_str = f"{total_assessed_cost:.2f}"
+        
+        # 🔥 Сумма cost по всем товарам (для codCost)
+        total_items_cost = sum(
+            item_data["cost"] * item_data["quantity"] 
+            for item_data in order_items_for_api
+        )
+        cod_cost_str = f"{total_items_cost:.2f}"
         
         # 4. Преобразуем ID пункта выдачи
         try:
@@ -125,9 +132,10 @@ def send_order_to_apiship(order):
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
-                "codCost": "0.00",
+                "codCost": cod_cost_str,  # 🔥 Теперь равно сумме cost товаров
                 "deliveryCost": "0.00",
-                "paymentMethod": 4
+                "paymentMethod": 4,
+                "isDeliveryPayedByRecipient": 0  # 🔥 Доставку платит отправитель (уже оплачена)
             },
             "sender": {
                 "contactName": "Правый Берег",
