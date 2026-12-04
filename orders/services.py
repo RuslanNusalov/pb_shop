@@ -128,16 +128,18 @@ def send_order_to_apiship(order):
             logger.error(f"❌ ozon_point_id <= 0: {point_id_int}")
             return {'success': False, 'error': 'Неверный ID пункта выдачи', 'apiship_order_id': None}
         
-        # 5. Формируем payload
+        # 5. Формируем payload для ozon_seller (FBS)
         apiship_payload = {
             "order": {
                 "clientNumber": str(order.pk),
-                "providerKey": "ozonlog",
-                "pickupType": 2,
-                "deliveryType": 2,
+                "providerKey": "ozon_seller",  # 🔥 ИЗМЕНЕНО: правильный провайдер для селлеров
+                "pickupType": 2,               # 2 = сдача в пункт приёма (Drop-off)
+                "deliveryType": 2,             # 2 = доставка до ПВЗ
                 "tariffId": int(getattr(order, 'ozon_tariff_id', 1) or 1),
                 "weight": int(box_weight),
-                "pointOutId": point_id_int
+                "pointOutId": point_id_int,
+                "schemaCode": "FBS",           # 🔥 ДОБАВЛЕНО: явное указание схемы работы
+                "warehouseId": 1020005036570360 # 🔥 ДОБАВЛЕНО: ID вашего FBS-склада в Ozon
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
@@ -176,7 +178,7 @@ def send_order_to_apiship(order):
             }]
         }
         
-        logger.info(f"📦 РАСЧЁТ УПАКОВКИ для заказа #{order.pk}: "
+        logger.info(f"📦 РАСЧЁТ УПАКОВКИ для заказа #{order.pk} (FBS, склад {apiship_payload['order']['warehouseId']}): "
                    f"длина={box_length}см, ширина={box_width}см, "
                    f"высота={box_height}см (сырая={raw_height_sum}см × {CLOTHING_COMPRESSION_RATIO}), "
                    f"вес={box_weight}г (товары={items_total_weight}г + пакет={PACKAGING_WEIGHT_GRAMS}г)")
