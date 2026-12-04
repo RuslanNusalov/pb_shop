@@ -42,8 +42,16 @@ def send_order_to_apiship(order):
             logger.warning(f"⚠️ Заказ #{order.pk} не содержит товаров")
             return {'success': False, 'error': 'Нет товаров в заказе', 'apiship_order_id': None}
         
-        for item in order_items.all():
-            product = getattr(item, 'product', None)
+        # 🔥 ОПТИМИЗАЦИЯ: подтягиваем связанные объекты одним запросом
+        items_qs = order_items.all().select_related(
+            'product', 
+            'product__category', 
+            'product_size', 
+            'product_size__size'
+        )
+        
+        for item in items_qs:
+            product = item.product
             qty = max(int(getattr(item, 'quantity', 1) or 1), 1)
             item_price = float(getattr(item, 'price', 0) or 0)
             
@@ -54,23 +62,34 @@ def send_order_to_apiship(order):
             
             item_weight_g = max(int(dims['weight_kg'] * 1000), 1)
             
-            articul = str(
-                getattr(product, 'ozon_offer_id', '') or 
-                getattr(product, 'ozon_sku', '') or
-                str(getattr(product, 'id', ''))
-            )
+            # 🔥 Берем SKU ТОЛЬКО из ProductSize
+            articul = getattr(item.product_size, 'ozon_sku', '') or ''
+            
+            if not articul:
+                # 🔥 ПОДСТРАХОВКА: безопасное получение имени размера
+                size_name = getattr(getattr(item.product_size, 'size', None), 'name', 'Неизвестный')
+                error_msg = f"У товара '{product.name}' (размер: {size_name}) не заполнен Ozon SKU"
+                logger.error(f"❌ {error_msg}")
+                return {'success': False, 'error': error_msg, 'apiship_order_id': None}
+            
+            articul = str(articul)
             
             order_items_for_api.append({
-                    "articul": articul[:100],
-                    "description": str(getattr(product, 'name', 'Товар'))[:100],
-                    "quantity": qty,
-                    "weight": item_weight_g,
-                    "length": int(dims['length_cm']),
-                    "width": int(dims['width_cm']),
-                    "height": int(dims['height_cm']),
-                    "assessedCost": max(item_price, 1.0),  # Оценочная стоимость
-                })
+                "articul": articul[:100],
+                "description": str(getattr(product, 'name', 'Товар'))[:100],
+                "quantity": qty,
+                "weight": item_weight_g,
+                "length": int(dims['length_cm']),
+                "width": int(dims['width_cm']),
+                "height": int(dims['height_cm']),
+                "assessedCost": max(item_price, 1.0),
+            })
         
+        # 🔥 ПОДСТРАХОВКА: проверяем, что список не пустой после цикла
+        if not order_items_for_api:
+            logger.error(f"❌ Заказ #{order.pk}: не удалось собрать данные ни одного товара")
+            return {'success': False, 'error': 'Ошибка сбора данных товаров', 'apiship_order_id': None}
+
         # 2. Умная сборка упаковки
         box_length = max(item['length'] for item in order_items_for_api)
         box_width = max(item['width'] for item in order_items_for_api)
@@ -90,14 +109,13 @@ def send_order_to_apiship(order):
         )
         box_weight = items_total_weight + PACKAGING_WEIGHT_GRAMS
         
-        # 3. Общая оценочная стоимость и наложенный платёж
+        # 3. Общая оценочная стоимость
         total_assessed_cost = sum(
             item_data["assessedCost"] * item_data["quantity"] 
             for item_data in order_items_for_api
         )
         total_assessed_cost = max(float(total_assessed_cost), 1.0)
         assessed_cost_str = f"{total_assessed_cost:.2f}"
-        
         
         # 4. Преобразуем ID пункта выдачи
         try:
@@ -126,7 +144,7 @@ def send_order_to_apiship(order):
                 "codCost": "0.00",
                 "deliveryCost": "0.00",
                 "paymentMethod": 4,
-                "isDeliveryPayedByRecipient": 0  # 🔥 Доставку платит отправитель (уже оплачена)
+                "isDeliveryPayedByRecipient": 0
             },
             "sender": {
                 "contactName": "Правый Берег",
