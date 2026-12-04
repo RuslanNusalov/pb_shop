@@ -1,7 +1,5 @@
 import logging
 
-from django.conf import settings
-
 from main.dimensions_config import (
     CATEGORY_DIMENSIONS,
     CLOTHING_COMPRESSION_RATIO,
@@ -9,6 +7,7 @@ from main.dimensions_config import (
     MIN_PACKAGE_HEIGHT_CM,
     PACKAGING_WEIGHT_GRAMS,
 )
+from pb_shop.settings import OZON_WAREHOUSE_ID
 
 from .apiship_client import ApiShipClient, normalize_phone_for_ozon
 
@@ -138,8 +137,8 @@ def send_order_to_apiship(order):
                 "tariffId": int(getattr(order, 'ozon_tariff_id', 1) or 1),
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
-                "schemaCode": "FBS",           # 🔥 ДОБАВЛЕНО: явное указание схемы работы
-                "warehouseId": 1020005036570360 # 🔥 ДОБАВЛЕНО: ID вашего FBS-склада в Ozon
+                "schemaCode": "MIX",           
+                "warehouseId": OZON_WAREHOUSE_ID
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
