@@ -138,8 +138,8 @@ def send_order_to_apiship(order):
                 "tariffId": int(getattr(order, 'ozon_tariff_id', 1) or 1),
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
-                "schemaCode": "MIX",           
-                "warehouseId": getattr(settings, 'OZON_WAREHOUSE_ID', 1020005036570360)
+                #"schemaCode": "MIX",           
+                #"warehouseId": getattr(settings, 'OZON_WAREHOUSE_ID', 1020005036570360)
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
