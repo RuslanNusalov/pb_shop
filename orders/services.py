@@ -139,7 +139,7 @@ def send_order_to_apiship(order):
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
                 #"schemaCode": "MIX",           
-                #"warehouseId": getattr(settings, 'OZON_WAREHOUSE_ID', 1020005036570360)
+                "warehouseId": getattr(settings, 'OZON_WAREHOUSE_ID', 1020005036570360)
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
