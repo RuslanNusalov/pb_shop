@@ -130,13 +130,36 @@ def send_order_to_apiship(order):
             return {'success': False, 'error': 'Неверный ID пункта выдачи', 'apiship_order_id': None}
         
         # 5. Формируем payload для ozon_seller (FBS)
+        apiship_client = ApiShipClient()
+        
+        # Запрашиваем доступные тарифы для этого ПВЗ
+        available_tariffs = apiship_client.get_available_tariffs(
+            point_out_id=point_id_int,
+            weight=box_weight,
+            length=box_length,
+            width=box_width,
+            height=box_height
+        )
+        
+        if not available_tariffs:
+            error_msg = f"Нет доступных тарифов для ПВЗ {point_id_int}"
+            logger.error(f"❌ {error_msg}")
+            return {'success': False, 'error': error_msg, 'apiship_order_id': None}
+        
+        # Выбираем первый доступный тариф (обычно самый дешёвый)
+        selected_tariff = available_tariffs[0]
+        tariff_id = selected_tariff['id']
+        
+        logger.info(f"💰 Выбран тариф {tariff_id} ({selected_tariff.get('name', 'N/A')}) для ПВЗ {point_id_int}")
+
+
         apiship_payload = {
             "order": {
                 "clientNumber": str(order.pk),
                 "providerKey": "ozonlog",
                 "pickupType": 1,               # 2 = сдача в пункт приёма (Drop-off)
                 "deliveryType": 2,             # 2 = доставка до ПВЗ
-                "tariffId": int(getattr(order, 'ozon_tariff_id', 1) or 1),
+                "tariffId": tariff_id,
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
                 # "schemaCode": "MIX",           
@@ -189,7 +212,6 @@ def send_order_to_apiship(order):
         )
         
         # 6. Отправляем в ApiShip
-        apiship_client = ApiShipClient()
         apiship_result = apiship_client.create_order(apiship_payload)
         
         if apiship_result.get("success"):
@@ -203,7 +225,7 @@ def send_order_to_apiship(order):
             error_details = apiship_result.get('details')
 
             # 🔥 ПОДРОБНОЕ ЛОГИРОВАНИЕ для диагностики проблем с ПВЗ
-            print(
+            logger.error(
                 f"❌ ApiShip ошибка для заказа #{order.pk}:\n"
                 f"  ПВЗ: {point_id_int}\n"
                 f"  Тариф: {apiship_payload['order']['tariffId']}\n"

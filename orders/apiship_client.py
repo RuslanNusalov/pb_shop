@@ -141,6 +141,43 @@ class ApiShipClient:
         return {'rows': all_rows, 'meta': {'total': len(all_rows)}}
 
 
+    def get_available_tariffs(self, point_out_id, weight, length, width, height):
+            """
+            Получает список доступных тарифов для конкретного ПВЗ.
+            
+            Args:
+                point_out_id: ID пункта выдачи
+                weight: Вес в граммах
+                length, width, height: Габариты в см
+                
+            Returns:
+                list: Список доступных тарифов [{'id': 123, 'name': '...'}, ...]
+            """
+            endpoint = "/api/v1/requests/tariffs"
+            payload = {
+                "pointOutId": int(point_out_id),
+                "weight": int(weight),
+                "length": int(length),
+                "width": int(width),
+                "height": int(height),
+                "providerKey": "ozonlog"
+            }
+            
+            try:
+                response = self.session.post(endpoint, json=payload)
+                response.raise_for_status()
+                data = response.json()
+                
+                # ApiShip возвращает список тарифов
+                tariffs = data.get('tariffs', [])
+                logger.info(f"📋 Доступные тарифы для ПВЗ {point_out_id}: {len(tariffs)} найдено")
+                
+                return tariffs
+            except Exception as e:
+                logger.error(f"❌ Ошибка получения тарифов: {e}")
+                return []
+
+            
     def create_order(self, order_data):
         """
         Создает заказ в ApiShip (включая Ozon Log).
@@ -168,3 +205,5 @@ class ApiShipClient:
         except Exception as e:
             logger.error(f"❌ ApiShip исключение при создании заказа: {e}")
             return {"success": False, "error": str(e)}
+
+    
