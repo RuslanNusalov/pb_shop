@@ -177,7 +177,7 @@ def send_order_to_apiship(order):
                 "items": order_items_for_api
             }]
         }
-        logger.info(
+        print(
             f"📦 Заказ #{order.pk} → ApiShip | "
             f"Товаров: {len(order_items_for_api)} | "
             f"Упаковка: {box_length}×{box_width}×{box_height}см | "
