@@ -143,11 +143,10 @@ class ApiShipClient:
 
     def get_available_tariffs(self, point_out_id, weight, length, width, height):
         """
-        Получает список доступных тарифов для конкретного ПВЗ.
+        Получает список доступных тарифов для конкретного ПВЗ через калькулятор ApiShip.
         """
-        url = f"{self.base_url}/tariffs"
+        url = f"{self.base_url}/calculator"
         
-        # Для расчёта тарифа ApiShip часто требует город отправления
         payload = {
             "providerKey": "ozonlog",
             "from": {"city": "Санкт-Петербург"},  # Ваш город отправления
@@ -162,12 +161,12 @@ class ApiShipClient:
         }
         
         try:
-            logger.info(f"📤 ApiShip запрос тарифов для ПВЗ {point_out_id}")
+            logger.info(f"📤 ApiShip запрос тарифов (calculator) для ПВЗ {point_out_id}")
             response = requests.post(url, json=payload, headers=self._get_headers(), timeout=15)
             response.raise_for_status()
             data = response.json()
             
-            # ApiShip может вернуть тарифы в ключе 'tariffs' или внутри 'data'
+            # ApiShip возвращает тарифы внутри ключа 'tariffs' или 'data'
             tariffs = data.get('tariffs', [])
             if not tariffs and 'data' in data:
                 tariffs = data['data'].get('tariffs', [])

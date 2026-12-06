@@ -132,7 +132,6 @@ def send_order_to_apiship(order):
         # 5. Формируем payload для ozon_seller (FBS)
         apiship_client = ApiShipClient()
         
-        # Запрашиваем доступные тарифы для этого ПВЗ
         available_tariffs = apiship_client.get_available_tariffs(
             point_out_id=point_id_int,
             weight=box_weight,
@@ -146,10 +145,10 @@ def send_order_to_apiship(order):
             logger.error(f"❌ {error_msg}")
             return {'success': False, 'error': error_msg, 'apiship_order_id': None}
         
-        # Выбираем первый доступный тариф (обычно самый оптимальный)
+        # Выбираем первый доступный тариф
         selected_tariff = available_tariffs[0]
         
-        # Безопасно получаем ID тарифа (ApiShip может использовать 'id' или 'tariffId')
+        # ApiShip может называть поле 'id' или 'tariffId'
         tariff_id = selected_tariff.get('id') or selected_tariff.get('tariffId')
         tariff_name = selected_tariff.get('name', 'Неизвестный тариф')
         
