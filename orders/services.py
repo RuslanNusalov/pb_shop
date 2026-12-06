@@ -138,8 +138,8 @@ def send_order_to_apiship(order):
                 "tariffId": int(getattr(order, 'ozon_tariff_id', 1) or 1),
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
-                #"schemaCode": "MIX",           
-                "warehouseId": getattr(settings, 'OZON_WAREHOUSE_ID', 1020005036570360)
+                "schemaCode": "MIX",           
+                #"warehouseId": getattr(settings, 'OZON_WAREHOUSE_ID', 1020005036570360)
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
@@ -154,10 +154,9 @@ def send_order_to_apiship(order):
                 "countryCode": "RU",
                 "region": "Санкт-Петербург",
                 "city": "Санкт-Петербург",
-                "street": "Кузнецовская улица",
-                "house": "58",
-                "block": "1",
-                "addressString": "Россия, Санкт-Петербург, Кузнецовская улица, 58, корпус 1"
+                "street": "ШЛИССЕЛЬБУРГСКИЙ ПРОСПЕКТ",
+                "house": "12",
+                "addressString": "Россия, Санкт-Петербург, ШЛИССЕЛЬБУРГСКИЙ ПРОСПЕКТ, 12"
             },
             "recipient": {
                 "contactName": str(getattr(order, 'first_name', 'Получатель') + ' ' + getattr(order, 'last_name', '')).strip()[:100],
