@@ -177,11 +177,16 @@ def send_order_to_apiship(order):
                 "items": order_items_for_api
             }]
         }
-        print(f"📤 PAYLOAD для ApiShip (заказ #{order.pk}):\n{json.dumps(apiship_payload, ensure_ascii=False, indent=2)}")
-        print(f"📦 РАСЧЁТ УПАКОВКИ для заказа #{order.pk} (схема MIX, склад авто): "
-                   f"длина={box_length}см, ширина={box_width}см, "
-                   f"высота={box_height}см (сырая={raw_height_sum}см × {CLOTHING_COMPRESSION_RATIO}), "
-                   f"вес={box_weight}г (товары={items_total_weight}г + пакет={PACKAGING_WEIGHT_GRAMS}г)")
+        logger.info(
+            f"📦 Заказ #{order.pk} → ApiShip | "
+            f"Товаров: {len(order_items_for_api)} | "
+            f"Упаковка: {box_length}×{box_width}×{box_height}см | "
+            f"Вес: {box_weight}г | "
+            f"Тариф: {apiship_payload['order']['tariffId']} | "
+            f"ПВЗ: {point_id_int} | "
+            f"Сумма: {assessed_cost_str}₽ | "
+            f"Схема: MIX (авто)"
+        )
         
         # 6. Отправляем в ApiShip
         apiship_client = ApiShipClient()
@@ -196,7 +201,18 @@ def send_order_to_apiship(order):
         else:
             error_msg = apiship_result.get('error')
             error_details = apiship_result.get('details')
-            logger.error(f"❌ ApiShip ошибка для заказа #{order.pk}: {error_msg} | Детали: {error_details}")
+
+            # 🔥 ПОДРОБНОЕ ЛОГИРОВАНИЕ для диагностики проблем с ПВЗ
+            logger.error(
+                f"❌ ApiShip ошибка для заказа #{order.pk}:\n"
+                f"  ПВЗ: {point_id_int}\n"
+                f"  Тариф: {apiship_payload['order']['tariffId']}\n"
+                f"  Вес: {box_weight}г\n"
+                f"  Габариты: {box_length}×{box_width}×{box_height}см\n"
+                f"  Товары: {[item['articul'] for item in order_items_for_api]}\n"
+                f"  Ошибка: {error_msg}\n"
+                f"  Детали: {error_details}"
+            )
             return {'success': False, 'apiship_order_id': None, 'error': f"{error_msg}: {error_details}"}
             
     except Exception as e:
