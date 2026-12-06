@@ -176,8 +176,10 @@ def send_order_to_apiship(order):
                 "items": order_items_for_api
             }]
         }
+                # 🔥 БЕЗОПАСНОЕ логирование: используем .get() с запасным значением
+        wh_id = apiship_payload['order'].get('warehouseId', 'авто-выбор (MIX)')
         
-        logger.info(f"📦 РАСЧЁТ УПАКОВКИ для заказа #{order.pk} (FBS, склад {apiship_payload['order']['warehouseId']}): "
+        logger.info(f"📦 РАСЧЁТ УПАКОВКИ для заказа #{order.pk} (склад: {wh_id}): "
                    f"длина={box_length}см, ширина={box_width}см, "
                    f"высота={box_height}см (сырая={raw_height_sum}см × {CLOTHING_COMPRESSION_RATIO}), "
                    f"вес={box_weight}г (товары={items_total_weight}г + пакет={PACKAGING_WEIGHT_GRAMS}г)")
