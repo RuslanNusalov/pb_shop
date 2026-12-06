@@ -142,15 +142,22 @@ def send_order_to_apiship(order):
         )
         
         if not available_tariffs:
-            error_msg = f"Нет доступных тарифов для ПВЗ {point_id_int}"
+            error_msg = f"Нет доступных тарифов для ПВЗ {point_id_int} с данными габаритами"
             logger.error(f"❌ {error_msg}")
             return {'success': False, 'error': error_msg, 'apiship_order_id': None}
         
-        # Выбираем первый доступный тариф (обычно самый дешёвый)
+        # Выбираем первый доступный тариф (обычно самый оптимальный)
         selected_tariff = available_tariffs[0]
-        tariff_id = selected_tariff['id']
         
-        logger.info(f"💰 Выбран тариф {tariff_id} ({selected_tariff.get('name', 'N/A')}) для ПВЗ {point_id_int}")
+        # Безопасно получаем ID тарифа (ApiShip может использовать 'id' или 'tariffId')
+        tariff_id = selected_tariff.get('id') or selected_tariff.get('tariffId')
+        tariff_name = selected_tariff.get('name', 'Неизвестный тариф')
+        
+        if not tariff_id:
+            logger.error(f"❌ Не удалось определить ID тарифа из ответа: {selected_tariff}")
+            return {'success': False, 'error': 'Ошибка структуры ответа тарифов', 'apiship_order_id': None}
+            
+        logger.info(f"💰 Выбран тариф ID: {tariff_id} ({tariff_name}) для ПВЗ {point_id_int}")
 
 
         apiship_payload = {
@@ -159,7 +166,7 @@ def send_order_to_apiship(order):
                 "providerKey": "ozonlog",
                 "pickupType": 1,               # 2 = сдача в пункт приёма (Drop-off)
                 "deliveryType": 2,             # 2 = доставка до ПВЗ
-                "tariffId": tariff_id,
+                "tariffId": int(tariff_id),
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
                 # "schemaCode": "MIX",           

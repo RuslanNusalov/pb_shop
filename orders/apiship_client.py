@@ -142,40 +142,45 @@ class ApiShipClient:
 
 
     def get_available_tariffs(self, point_out_id, weight, length, width, height):
-            """
-            Получает список доступных тарифов для конкретного ПВЗ.
-            
-            Args:
-                point_out_id: ID пункта выдачи
-                weight: Вес в граммах
-                length, width, height: Габариты в см
-                
-            Returns:
-                list: Список доступных тарифов [{'id': 123, 'name': '...'}, ...]
-            """
-            endpoint = "/api/v1/requests/tariffs"
-            payload = {
-                "pointOutId": int(point_out_id),
-                "weight": int(weight),
+        """
+        Получает список доступных тарифов для конкретного ПВЗ.
+        """
+        url = f"{self.base_url}/tariffs"
+        
+        # Для расчёта тарифа ApiShip часто требует город отправления
+        payload = {
+            "providerKey": "ozonlog",
+            "from": {"city": "Санкт-Петербург"},  # Ваш город отправления
+            "to": {"pointId": int(point_out_id)},
+            "weight": int(weight),
+            "places": [{
                 "length": int(length),
                 "width": int(width),
                 "height": int(height),
-                "providerKey": "ozonlog"
-            }
+                "weight": int(weight)
+            }]
+        }
+        
+        try:
+            logger.info(f"📤 ApiShip запрос тарифов для ПВЗ {point_out_id}")
+            response = requests.post(url, json=payload, headers=self._get_headers(), timeout=15)
+            response.raise_for_status()
+            data = response.json()
             
-            try:
-                response = self.session.post(endpoint, json=payload)
-                response.raise_for_status()
-                data = response.json()
+            # ApiShip может вернуть тарифы в ключе 'tariffs' или внутри 'data'
+            tariffs = data.get('tariffs', [])
+            if not tariffs and 'data' in data:
+                tariffs = data['data'].get('tariffs', [])
                 
-                # ApiShip возвращает список тарифов
-                tariffs = data.get('tariffs', [])
-                logger.info(f"📋 Доступные тарифы для ПВЗ {point_out_id}: {len(tariffs)} найдено")
-                
-                return tariffs
-            except Exception as e:
-                logger.error(f"❌ Ошибка получения тарифов: {e}")
-                return []
+            logger.info(f"📋 Доступные тарифы для ПВЗ {point_out_id}: найдено {len(tariffs)}")
+            return tariffs
+            
+        except requests.exceptions.HTTPError as e:
+            logger.error(f"❌ ApiShip HTTP ошибка тарифов: {e.response.status_code} - {e.response.text[:200]}")
+            return []
+        except Exception as e:
+            logger.error(f"❌ Ошибка получения тарифов: {e}")
+            return []
 
             
     def create_order(self, order_data):
