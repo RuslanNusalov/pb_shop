@@ -203,7 +203,7 @@ def send_order_to_apiship(order):
             error_details = apiship_result.get('details')
 
             # 🔥 ПОДРОБНОЕ ЛОГИРОВАНИЕ для диагностики проблем с ПВЗ
-            logger.error(
+            print(
                 f"❌ ApiShip ошибка для заказа #{order.pk}:\n"
                 f"  ПВЗ: {point_id_int}\n"
                 f"  Тариф: {apiship_payload['order']['tariffId']}\n"
@@ -216,5 +216,5 @@ def send_order_to_apiship(order):
             return {'success': False, 'apiship_order_id': None, 'error': f"{error_msg}: {error_details}"}
             
     except Exception as e:
-        logger.exception(f"💥 Критическая ошибка при отправке заказа #{order.pk} в ApiShip: {e}")
+        print(f"💥 Критическая ошибка при отправке заказа #{order.pk} в ApiShip: {e}")
         return {'success': False, 'apiship_order_id': None, 'error': str(e)}
