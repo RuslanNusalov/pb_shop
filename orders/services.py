@@ -141,26 +141,27 @@ def send_order_to_apiship(order):
             length=box_length,
             width=box_width,
             height=box_height,
-            receiver_city=receiver_city  # 🔥 Передаем город
+            receiver_city=receiver_city
         )
         
         if not available_tariffs:
-            error_msg = f"Нет доступных тарифов для ПВЗ {point_id_int} с данными габаритами"
+            error_msg = f"Нет доступных тарифов для ПВЗ {point_id_int}"
             logger.error(f"❌ {error_msg}")
             return {'success': False, 'error': error_msg, 'apiship_order_id': None}
         
-        # Выбираем первый доступный тариф
+        # 🔥 Берем первый (самый оптимальный) тариф
         selected_tariff = available_tariffs[0]
         
-        # ApiShip может называть поле 'id' или 'tariffId'
-        tariff_id = selected_tariff.get('id') or selected_tariff.get('tariffId')
-        tariff_name = selected_tariff.get('name', 'Неизвестный тариф')
+        # 🔥 В документации поле называется именно tariffId
+        tariff_id = selected_tariff.get('tariffId')
+        tariff_name = selected_tariff.get('tariffName', 'Без названия')
+        tariff_cost = selected_tariff.get('deliveryCost', 0)
         
         if not tariff_id:
-            logger.error(f"❌ Не удалось определить ID тарифа из ответа: {selected_tariff}")
-            return {'success': False, 'error': 'Ошибка структуры ответа тарифов', 'apiship_order_id': None}
+            logger.error(f"❌ Не удалось определить tariffId: {selected_tariff}")
+            return {'success': False, 'error': 'Ошибка структуры тарифа', 'apiship_order_id': None}
             
-        logger.info(f"💰 Выбран тариф ID: {tariff_id} ({tariff_name}) для ПВЗ {point_id_int}")
+        logger.info(f"💰 Выбран тариф: ID={tariff_id}, имя='{tariff_name}', стоимость={tariff_cost}₽, ПВЗ={point_id_int}")
 
 
         apiship_payload = {

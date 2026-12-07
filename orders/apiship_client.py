@@ -144,17 +144,41 @@ class ApiShipClient:
     def get_available_tariffs(self, point_out_id, weight, length, width, height, receiver_city="Санкт-Петербург"):
         """
         Получает список доступных тарифов для конкретного ПВЗ через калькулятор ApiShip.
+        Полностью соответствует документации: https://apiship.ru/docs/api/calculator/
         """
         url = f"{self.base_url}/calculator"
         
         payload = {
-            "providerKey": "ozonlog",
-            "from": {"city": "Санкт-Петербург"},  # Город отправления (ваш склад)
+            # 🔥 providerKeys — это МАССИВ (не строка!)
+            "providerKeys": ["ozonlog"],
+            
+            # 🔥 Полная структура FROM (ваш склад отправления)
+            "from": {
+                "countryCode": "RU",
+                "region": "Санкт-Петербург",
+                "city": "Санкт-Петербург"
+            },
+            
+            # 🔥 Полная структура TO (ПВЗ назначения)
             "to": {
-                "city": receiver_city,            # 🔥 ДОБАВЛЕНО: Город получения (обязательно для валидации!)
+                "countryCode": "RU",
+                "region": receiver_city,  # например "Санкт-Петербург"
+                "city": receiver_city,
                 "pointId": int(point_out_id)
             },
+            
+            # 🔥 Общие параметры
             "weight": int(weight),
+            "assessedCost": 100,
+            "codCost": 0,
+            
+            # 🔥 Типы забора: 1 = курьер, 2 = drop-off (сдача в пункт)
+            "pickupTypes": [1, 2],
+            
+            # 🔥 Типы доставки: 2 = в ПВЗ
+            "deliveryTypes": [2],
+            
+            # 🔥 Габариты (в CM, вес в GRAMS)
             "places": [{
                 "length": int(length),
                 "width": int(width),
@@ -164,22 +188,39 @@ class ApiShipClient:
         }
         
         try:
-            logger.info(f"📤 ApiShip запрос тарифов (calculator) для ПВЗ {point_out_id} в г. {receiver_city}")
-            response = requests.post(url, json=payload, headers=self._get_headers(), timeout=15)
-            response.raise_for_status()
+            logger.info(f"📤 ApiShip calculator для ПВЗ {point_out_id} (вес {weight}г, {length}×{width}×{height}см)")
+            response = requests.post(url, json=payload, headers=self._get_headers(), timeout=20)
+            
+            logger.info(f"📥 ApiShip статус: {response.status_code}")
+            
+            if response.status_code != 200:
+                logger.error(f"❌ ApiShip HTTP {response.status_code}: {response.text[:500]}")
+                return []
+            
             data = response.json()
+            logger.info(f"📥 Ключи ответа: {list(data.keys())}")
             
-            # ApiShip возвращает тарифы внутри ключа 'tariffs' или 'data'
-            tariffs = data.get('tariffs', [])
-            if not tariffs and 'data' in data:
-                tariffs = data['data'].get('tariffs', [])
-                
-            logger.info(f"📋 Доступные тарифы для ПВЗ {point_out_id}: найдено {len(tariffs)}")
-            return tariffs
+            # 🔥 ПРАВИЛЬНЫЙ ПАРСИНГ ОТВЕТА согласно документации
+            # Тарифы находятся в: deliveryToPoint[].tariffs[]
+            all_tariffs = []
             
-        except requests.exceptions.HTTPError as e:
-            logger.error(f"❌ ApiShip HTTP ошибка тарифов: {e.response.status_code} - {e.response.text[:300]}")
-            return []
+            delivery_to_point = data.get('deliveryToPoint', [])
+            if delivery_to_point:
+                for provider_block in delivery_to_point:
+                    # Фильтруем только нужного провайдера
+                    if provider_block.get('providerKey') == 'ozonlog':
+                        tariffs = provider_block.get('tariffs', [])
+                        all_tariffs.extend(tariffs)
+            
+            logger.info(f"📋 Найдено тарифов для ozonlog: {len(all_tariffs)}")
+            
+            if all_tariffs:
+                logger.info(f"📋 Первый тариф: ID={all_tariffs[0].get('tariffId')}, "
+                           f"название={all_tariffs[0].get('tariffName')}, "
+                           f"стоимость={all_tariffs[0].get('deliveryCost')}₽")
+            
+            return all_tariffs
+            
         except Exception as e:
             logger.error(f"❌ Ошибка получения тарифов: {e}")
             return []
