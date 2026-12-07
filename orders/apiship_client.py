@@ -141,7 +141,7 @@ class ApiShipClient:
         return {'rows': all_rows, 'meta': {'total': len(all_rows)}}
 
 
-    def get_available_tariffs(self, point_out_id, weight, length, width, height):
+    def get_available_tariffs(self, point_out_id, weight, length, width, height, receiver_city="Санкт-Петербург"):
         """
         Получает список доступных тарифов для конкретного ПВЗ через калькулятор ApiShip.
         """
@@ -149,8 +149,11 @@ class ApiShipClient:
         
         payload = {
             "providerKey": "ozonlog",
-            "from": {"city": "Санкт-Петербург"},  # Ваш город отправления
-            "to": {"pointId": int(point_out_id)},
+            "from": {"city": "Санкт-Петербург"},  # Город отправления (ваш склад)
+            "to": {
+                "city": receiver_city,            # 🔥 ДОБАВЛЕНО: Город получения (обязательно для валидации!)
+                "pointId": int(point_out_id)
+            },
             "weight": int(weight),
             "places": [{
                 "length": int(length),
@@ -161,7 +164,7 @@ class ApiShipClient:
         }
         
         try:
-            logger.info(f"📤 ApiShip запрос тарифов (calculator) для ПВЗ {point_out_id}")
+            logger.info(f"📤 ApiShip запрос тарифов (calculator) для ПВЗ {point_out_id} в г. {receiver_city}")
             response = requests.post(url, json=payload, headers=self._get_headers(), timeout=15)
             response.raise_for_status()
             data = response.json()
@@ -175,7 +178,7 @@ class ApiShipClient:
             return tariffs
             
         except requests.exceptions.HTTPError as e:
-            logger.error(f"❌ ApiShip HTTP ошибка тарифов: {e.response.status_code} - {e.response.text[:200]}")
+            logger.error(f"❌ ApiShip HTTP ошибка тарифов: {e.response.status_code} - {e.response.text[:300]}")
             return []
         except Exception as e:
             logger.error(f"❌ Ошибка получения тарифов: {e}")

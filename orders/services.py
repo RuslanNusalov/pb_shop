@@ -132,12 +132,16 @@ def send_order_to_apiship(order):
         # 5. Формируем payload для ozon_seller (FBS)
         apiship_client = ApiShipClient()
         
+        # Берем город из заказа, если нет - по умолчанию Санкт-Петербург
+        receiver_city = getattr(order, 'city', 'Санкт-Петербург') or 'Санкт-Петербург'
+        
         available_tariffs = apiship_client.get_available_tariffs(
             point_out_id=point_id_int,
             weight=box_weight,
             length=box_length,
             width=box_width,
-            height=box_height
+            height=box_height,
+            receiver_city=receiver_city  # 🔥 Передаем город
         )
         
         if not available_tariffs:
