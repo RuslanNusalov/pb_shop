@@ -80,7 +80,7 @@
                         <div id="ozon-delivery-block" class="space-y-4 pt-4 border-t border-gray-100">
                             <!-- Поле телефона (обязательно для расчёта доставки Ozon) -->
                             <div>
-                                <label for="ozon_phone" class="block text-sm font-medium text-black mb-1">Телефон для связи *</label>
+                                <label for="ozon_phone" class="block text-sm font-medium text-black mb-1">Телефон для связи *должен быть привязан к аккаунту в Ozon*</label>
                                 <input type="tel" 
                                     id="ozon_phone" 
                                     name="ozon_phone"
@@ -152,13 +152,13 @@
                         </div>
 
                         <!-- ЗАГЛУШКА: Самовывоз -->
-                        <div id="pickup-delivery-block" class="hidden pt-4 border-t border-gray-100">
+                        {% comment %} <div id="pickup-delivery-block" class="hidden pt-4 border-t border-gray-100">
                             <div class="p-4 bg-green-50 border border-green-200 rounded-sm">
                                 <p class="text-sm text-green-800 font-medium mb-1">🏪 Самовывоз из магазина</p>
                                 <p class="text-xs text-green-700 mb-2">г. Санкт-Петербург, ул. Примерная, д. 1</p>
                                 <p class="text-xs text-green-700">Ежедневно с 10:00 до 21:00. Бесплатно.</p>
                             </div>
-                        </div>
+                        </div> {% endcomment %}
                     </div>
 
                     <!-- Shipping Address (скрыт для Ozon и Самовывоза) -->
