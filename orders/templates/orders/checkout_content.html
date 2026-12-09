@@ -440,6 +440,7 @@
                 deliveryMethodInput.value = 'cdek';
                 addressFields.forEach(f => f.removeAttribute('required'));  // 🔥 НЕ обязательны
                 updateSummaryDelivery(0, 'Рассчитывается менеджером');
+                initPhoneMasks();
             } else if (isPickup) {
                 pickupBlock.classList.remove('hidden');
                 deliveryMethodInput.value = 'pickup';
