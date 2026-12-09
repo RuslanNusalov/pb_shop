@@ -297,12 +297,13 @@ def ozon_pvz_list(request):
         street_q = ','.join(raw_city.split(',')[1:]).strip()
 
     # 1. Получаем или берем из кэша все ПВЗ города
-    cache_key = f"apiship_pvz_ozonlog_{_norm(city).replace(' ', '_')}"
+    cache_key = f"apiship_pvz_ozonlog_{_norm(city).replace(' ', '_')}_no_postamats"
     points = cache.get(cache_key)
     
     if points is None:
-        data = ApiShipClient().get_all_pvz(city=city, service="ozonlog")
+        data = ApiShipClient().get_all_pvz(city=city, service="ozonlog", hide_postamats=True    )
         if 'error' in data:
+            logger.error(f"Ошибка загрузки ПВЗ: {data['error']}")
             return HttpResponse(f"<p class='text-red-500 text-sm text-center py-4'>Ошибка загрузки ПВЗ: {data['error']}</p>")
         points = data.get('rows', [])
         cache.set(cache_key, points, 60 * 30)
