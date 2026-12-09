@@ -69,14 +69,6 @@
                                     <div class="text-xs text-gray-500">Доставка до пункта выдачи или до двери</div>
                                 </div>
                             </label>
-
-                            <label class="flex items-center space-x-3 p-4 border-2 border-gray-200 rounded-sm cursor-pointer transition hover:border-black has-[:checked]:border-black has-[:checked]:bg-gray-50">
-                                <input type="radio" name="delivery_method_radio" value="pickup" class="h-4 w-4 text-black border-black" id="dm-pickup">
-                                <div>
-                                    <div class="font-medium text-black text-sm">Самовывоз</div>
-                                    <div class="text-xs text-gray-500">Бесплатно из нашего магазина</div>
-                                </div>
-                            </label>
                         </div>
 
                         <!-- БЛОК OZON -->
@@ -143,15 +135,6 @@
 
                             <div id="cdek-pvz-container" class="border border-gray-200 rounded-sm p-3 bg-gray-50 min-h-[100px]">
                                 <p class="text-gray-500 text-sm text-center py-4">Введите город, чтобы увидеть пункты СДЭК</p>
-                            </div>
-                        </div>
-
-                        <!-- Самовывоз -->
-                        <div id="pickup-delivery-block" class="hidden pt-4 border-t border-gray-100">
-                            <div class="p-4 bg-green-50 border border-green-200 rounded-sm">
-                                <p class="text-sm text-green-800 font-medium mb-1">🏪 Самовывоз из магазина</p>
-                                <p class="text-xs text-green-700 mb-2">г. Санкт-Петербург, ул. Примерная, д. 1</p>
-                                <p class="text-xs text-green-700">Ежедневно с 10:00 до 21:00. Бесплатно.</p>
                             </div>
                         </div>
                     </div>
@@ -400,11 +383,9 @@
 
         const dmOzon = document.getElementById('dm-ozon');
         const dmCdek = document.getElementById('dm-cdek');
-        const dmPickup = document.getElementById('dm-pickup');
         
         const ozonBlock = document.getElementById('ozon-delivery-block');
         const cdekBlock = document.getElementById('cdek-delivery-block');
-        const pickupBlock = document.getElementById('pickup-delivery-block');
         const addressBlock = document.getElementById('shipping-address-block');
         
         const summaryDelivery = document.getElementById('summary-delivery');
@@ -421,11 +402,9 @@
         function updateDeliveryVisibility() {
             const isOzon = dmOzon.checked;
             const isCdek = dmCdek.checked;
-            const isPickup = dmPickup.checked;
 
             ozonBlock.classList.add('hidden');
             cdekBlock.classList.add('hidden');
-            pickupBlock.classList.add('hidden');
             addressBlock.classList.add('hidden');
 
             if (isOzon) {
@@ -440,11 +419,6 @@
                 addressFields.forEach(f => f.removeAttribute('required'));
                 updateSummaryDelivery(0, 'Рассчитывается менеджером');
                 initPhoneMasks(); // 🔥 Переинициализация маски для СДЭК
-            } else if (isPickup) {
-                pickupBlock.classList.remove('hidden');
-                deliveryMethodInput.value = 'pickup';
-                addressFields.forEach(f => f.removeAttribute('required'));
-                updateSummaryDelivery(0, 'Бесплатно');
             }
             validateForm();
         }
@@ -516,7 +490,7 @@
             submitBtnText.textContent = btnText;
         }
 
-        [dmOzon, dmCdek, dmPickup].forEach(r => r.addEventListener('change', updateDeliveryVisibility));
+        [dmOzon, dmCdek].forEach(r => r.addEventListener('change', updateDeliveryVisibility));
         form.addEventListener('input', validateForm);
         updateDeliveryVisibility();
 
