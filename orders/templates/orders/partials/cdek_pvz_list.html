@@ -1,0 +1,43 @@
+{# orders/templates/orders/partials/cdek_pvz_list.html #}
+<div class="space-y-2 max-h-64 overflow-y-auto custom-scrollbar pr-1">
+    {% for pvz in pvz_list %}
+        <label class="flex items-start space-x-3 p-3 border border-gray-200 rounded-sm cursor-pointer hover:border-black hover:bg-gray-50 transition-colors group">
+            <input type="radio" name="selected_cdek_pvz" value="{{ pvz.id }}" 
+                   data-name="{{ pvz.name }}" 
+                   data-address="{{ pvz.address }}"
+                   class="mt-1 h-4 w-4 text-black border-black focus:ring-0 cursor-pointer">
+            <div class="flex-1 min-w-0">
+                <div class="flex items-center space-x-2">
+                    <span class="text-lg flex-shrink-0">📦</span>
+                    <span class="font-medium text-sm text-black truncate">{{ pvz.name }}</span>
+                </div>
+                <div class="text-xs text-gray-600 mt-1 break-words">{{ pvz.address }}</div>
+                {% if pvz.workHours %}
+                    <div class="text-xs text-gray-500 mt-1">🕒 {{ pvz.workHours }}</div>
+                {% endif %}
+            </div>
+        </label>
+    {% empty %}
+        <p class="text-gray-500 text-sm text-center py-4">ПВЗ СДЭК в этом городе не найдены</p>
+    {% endfor %}
+</div>
+
+<script>
+    // Логика выбора ПВЗ СДЭК (аналогично Ozon)
+    document.querySelectorAll('input[name="selected_cdek_pvz"]').forEach(radio => {
+        radio.addEventListener('change', function() {
+            // Заполняем скрытые поля в основной форме
+            document.getElementById('cdek-point-id').value = this.value;
+            document.getElementById('cdek-point-name').value = this.dataset.name;
+            document.getElementById('delivery-provider').value = 'cdek'; // 🔥 Указываем провайдера
+            
+            // Визуальное выделение
+            document.querySelectorAll('input[name="selected_cdek_pvz"]').forEach(r => {
+                r.closest('label').classList.remove('border-black', 'bg-gray-50');
+            });
+            this.closest('label').classList.add('border-black', 'bg-gray-50');
+            
+            console.log(`✅ Выбран СДЭК ПВЗ: ${this.dataset.name} (ID: ${this.value})`);
+        });
+    });
+</script>

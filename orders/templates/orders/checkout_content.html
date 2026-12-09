@@ -106,6 +106,10 @@
                                 <!-- Скрытые поля для совместимости с вашим текущим views.py -->
                                 <input type="hidden" id="ozon_city" name="ozon_city">
                                 <input type="hidden" id="ozon_street" name="ozon_street">
+                                <!-- Скрытые поля для СДЭК -->
+                                <input type="hidden" name="cdek_point_id" id="cdek-point-id" value="">
+                                <input type="hidden" name="cdek_point_name" id="cdek-point-name" value="">
+                                <input type="hidden" name="delivery_provider" id="delivery-provider" value="">
                             </div>
 
                             <div id="pvz-loading" class="htmx-indicator hidden text-xs text-gray-500">
@@ -121,11 +125,29 @@
                             </div>
                         </div>
 
-                        <!-- ЗАГЛУШКА: СДЭК -->
-                        <div id="cdek-delivery-block" class="hidden pt-4 border-t border-gray-100">
-                            <div class="p-4 bg-blue-50 border border-blue-200 rounded-sm">
-                                <p class="text-sm text-blue-800 font-medium mb-1">🚚 СДЭК</p>
-                                <p class="text-xs text-blue-700">Интеграция со СДЭК находится в разработке. Пожалуйста, выберите другой способ доставки или свяжитесь с нами для уточнения.</p>
+                        <!-- БЛОК СДЭК (скрыт по умолчанию) -->
+                        <div id="cdek-delivery-block" class="hidden space-y-4 pt-4 border-t border-gray-100">
+                            <div>
+                                <label for="cdek_full_address" class="block text-sm font-medium text-black mb-1">
+                                    Город и адрес доставки СДЭК *
+                                </label>
+                                <input type="text" 
+                                    id="cdek_full_address" 
+                                    name="cdek_full_address" 
+                                    placeholder="Например: Москва Ленина 10"
+                                    class="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm focus:outline-none focus:border-black transition-colors"
+                                    autocomplete="off">
+                                <p class="text-xs text-gray-500 mt-1">💡 Начните вводить город, чтобы найти ближайшие ПВЗ СДЭК</p>
+                                
+                                <input type="hidden" id="cdek_city" name="cdek_city">
+                            </div>
+
+                            <div id="cdek-pvz-loading" class="htmx-indicator hidden text-xs text-gray-500">
+                                <span class="inline-block animate-spin">⟳</span> Загружаем пункты СДЭК...
+                            </div>
+
+                            <div id="cdek-pvz-container" class="border border-gray-200 rounded-sm p-3 bg-gray-50 min-h-[100px]">
+                                <p class="text-gray-500 text-sm text-center py-4">Введите город, чтобы увидеть пункты СДЭК</p>
                             </div>
                         </div>
 
@@ -414,9 +436,9 @@
                 addressFields.forEach(f => f.removeAttribute('required'));
             } else if (isCdek) {
                 cdekBlock.classList.remove('hidden');
-                addressBlock.classList.remove('hidden');
+                addressBlock.classList.remove('hidden');  // Показываем блок с адресом
                 deliveryMethodInput.value = 'cdek';
-                addressFields.forEach(f => f.setAttribute('required', ''));
+                addressFields.forEach(f => f.removeAttribute('required'));  // 🔥 НЕ обязательны
                 updateSummaryDelivery(0, 'Рассчитывается менеджером');
             } else if (isPickup) {
                 pickupBlock.classList.remove('hidden');
@@ -473,11 +495,11 @@
                     }
                 }
             } else if (isCdek) {
-                const address = form.querySelector('[name="address"]').value.trim();
-                if (!address) {
-                    isValid = false;
-                    btnText = 'Заполните адрес доставки';
-                }
+            // 🔥 Для СДЭК проверяем, что выбран ПВЗ
+            const cdekPointId = document.getElementById('cdek-point-id');
+            if (!cdekPointId || !cdekPointId.value) {
+                isValid = false;
+                btnText = 'Выберите пункт выдачи СДЭК';
             }
 
             submitBtn.disabled = !isValid;
@@ -558,6 +580,60 @@
             
             $addressInput.data('dadata-initialized', true);
             console.log("✅ DaData инициализирован для единого поля адреса");
+        }
+
+        // ==========================================
+        // 4. АВТОДОПОЛНЕНИЕ АДРЕСА ДЛЯ СДЭК
+        // ==========================================
+        function initDaDataCdek() {
+            if (typeof jQuery === 'undefined') {
+                setTimeout(initDaDataCdek, 100);
+                return;
+            }
+            
+            const apiKey = "{{ dadata_api_key|escapejs }}";
+            if (!apiKey) return;
+            
+            const $cdekAddressInput = jQuery("#cdek_full_address");
+            if ($cdekAddressInput.length === 0 || $cdekAddressInput.data('dadata-cdek-initialized')) return;
+            
+            $cdekAddressInput.suggestions({
+                token: apiKey,
+                type: "ADDRESS",
+                count: 7,
+                constraints: {
+                    label: "",
+                    locations: [{ country: "Россия" }]
+                },
+                onSelect: function(suggestion) {
+                    if (!suggestion || !suggestion.data) return;
+                    
+                    const city = suggestion.data.city || suggestion.data.settlement || suggestion.data.region || '';
+                    jQuery("#cdek_city").val(city);
+                    
+                    // Запускаем загрузку ПВЗ СДЭК через HTMX
+                    setTimeout(function() {
+                        if (typeof htmx !== 'undefined') {
+                            htmx.ajax('GET', "{% url 'orders:cdek_pvz_list' %}", {
+                                target: "#cdek-pvz-container",
+                                swap: "innerHTML",
+                                values: {
+                                    ozon_city: city // Используем тот же параметр, что и в views.py
+                                }
+                            });
+                        }
+                    }, 150);
+                }
+            });
+            
+            $cdekAddressInput.data('dadata-cdek-initialized', true);
+        }
+
+        // Запускаем инициализацию СДЭК
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function() { setTimeout(initDaDataCdek, 50); });
+        } else {
+            setTimeout(initDaDataCdek, 50);
         }
         
         // Безопасный запуск
