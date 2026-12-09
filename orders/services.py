@@ -168,7 +168,7 @@ def send_order_to_apiship(order):
             "order": {
                 "clientNumber": str(order.pk),
                 "providerKey": "ozonlog",
-                "pickupType": 1,               # 2 = сдача в пункт приёма (Drop-off)
+                "pickupType": 2,               # 2 = сдача в пункт приёма (Drop-off)
                 "deliveryType": 2,             # 2 = доставка до ПВЗ
                 "tariffId": int(tariff_id),
                 "weight": int(box_weight),
@@ -211,7 +211,7 @@ def send_order_to_apiship(order):
                 "items": order_items_for_api
             }]
         }
-        print(
+        logger.info(
             f"📦 Заказ #{order.pk} → ApiShip | "
             f"Товаров: {len(order_items_for_api)} | "
             f"Упаковка: {box_length}×{box_width}×{box_height}см | "
@@ -251,3 +251,189 @@ def send_order_to_apiship(order):
     except Exception as e:
         print(f"💥 Критическая ошибка при отправке заказа #{order.pk} в ApiShip: {e}")
         return {'success': False, 'apiship_order_id': None, 'error': str(e)}
+
+
+def send_order_to_cdek(order):
+    """
+    Отправляет заказ в СДЭК через ApiShip после успешной оплаты.
+    """
+    cdek_point_id = getattr(order, 'cdek_point_id', '')
+    
+    if not cdek_point_id:
+        logger.info(f"ℹ️ Заказ #{order.pk} не является СДЭК-доставкой")
+        return {'success': False, 'error': 'Не указан ПВЗ СДЭК', 'apiship_order_id': None}
+    
+    try:
+        # 1. Собираем данные товаров
+        order_items_for_api = []
+        order_items = getattr(order, 'items', getattr(order, 'order_items', None))
+        
+        if not order_items:
+            return {'success': False, 'error': 'Нет товаров в заказе', 'apiship_order_id': None}
+        
+        items_qs = order_items.all().select_related('product', 'product__category')
+        
+        for item in items_qs:
+            product = item.product
+            qty = max(int(getattr(item, 'quantity', 1) or 1), 1)
+            item_price = float(getattr(item, 'price', 0) or 0)
+            
+            articul = str(getattr(product, 'sku', '') or getattr(product, 'article', '') or product.id)[:100]
+            
+            category = getattr(product, 'category', None)
+            category_slug = getattr(category, 'slug', '') if category else ''
+            dims = CATEGORY_DIMENSIONS.get(category_slug, DEFAULT_DIMENSIONS)
+            item_weight_g = max(int(dims['weight_kg'] * 1000), 1)
+            
+            order_items_for_api.append({
+                "articul": articul,
+                "description": str(getattr(product, 'name', 'Товар'))[:100],
+                "quantity": qty,
+                "weight": item_weight_g,
+                "length": int(dims['length_cm']),
+                "width": int(dims['width_cm']),
+                "height": int(dims['height_cm']),
+                "assessedCost": max(item_price, 1.0),
+            })
+        
+        if not order_items_for_api:
+            return {'success': False, 'error': 'Ошибка сбора товаров', 'apiship_order_id': None}
+        
+        # 2. Расчёт упаковки (та же логика, что и для Ozon)
+        box_length = max(item['length'] for item in order_items_for_api)
+        box_width = max(item['width'] for item in order_items_for_api)
+        raw_height_sum = sum(item['height'] * item['quantity'] for item in order_items_for_api)
+        box_height = max(int(raw_height_sum * CLOTHING_COMPRESSION_RATIO), MIN_PACKAGE_HEIGHT_CM)
+        items_total_weight = sum(item['weight'] * item['quantity'] for item in order_items_for_api)
+        box_weight = items_total_weight + PACKAGING_WEIGHT_GRAMS
+        
+        total_assessed_cost = max(float(sum(item["assessedCost"] * item["quantity"] for item in order_items_for_api)), 1.0)
+        assessed_cost_str = f"{total_assessed_cost:.2f}"
+        
+        point_id_int = int(cdek_point_id)
+        
+        # 3. Динамический подбор тарифа СДЭК
+        apiship_client = ApiShipClient()
+        receiver_city = getattr(order, 'city', 'Санкт-Петербург') or 'Санкт-Петербург'
+        
+        available_tariffs = apiship_client.get_available_tariffs(
+            point_out_id=point_id_int,
+            weight=box_weight,
+            length=box_length,
+            width=box_width,
+            height=box_height,
+            receiver_city=receiver_city,
+            provider_key="cdek"  # 🔥 ИСПОЛЬЗУЕМ НАЙДЕННЫЙ КЛЮЧ
+        )
+        
+        if not available_tariffs:
+            error_msg = f"Нет доступных тарифов СДЭК для ПВЗ {point_id_int}"
+            logger.error(f"❌ {error_msg}")
+            return {'success': False, 'error': error_msg, 'apiship_order_id': None}
+        
+        selected_tariff = available_tariffs[0]
+        tariff_id = selected_tariff.get('tariffId')
+        tariff_name = selected_tariff.get('tariffName', 'Без названия')
+        
+        if not tariff_id:
+            return {'success': False, 'error': 'Ошибка структуры тарифа СДЭК', 'apiship_order_id': None}
+        
+        logger.info(f"💰 СДЭК: тариф ID={tariff_id} ({tariff_name}) для ПВЗ {point_id_int}")
+        
+        # 4. Формируем payload для СДЭК
+        apiship_payload = {
+            "order": {
+                "clientNumber": str(order.pk),
+                "providerKey": "cdek",  # 🔥 Ключ СДЭК
+                "pickupType": 2,        # 2 = сдача в пункт приёма СДЭК
+                "deliveryType": 2,      # 2 = доставка до ПВЗ СДЭК
+                "tariffId": int(tariff_id),
+                "weight": int(box_weight),
+                "pointOutId": point_id_int
+            },
+            "cost": {
+                "assessedCost": assessed_cost_str,
+                "codCost": "0.00",
+                "deliveryCost": "0.00",
+                "paymentMethod": 4,     # 4 = предоплата
+                "isDeliveryPayedByRecipient": 0
+            },
+            "sender": {
+                "contactName": "Правый Берег",
+                "phone": "+79626940047",
+                "countryCode": "RU",
+                "region": "Санкт-Петербург",
+                "city": "Санкт-Петербург",
+                "street": "ШЛИССЕЛЬБУРГСКИЙ ПРОСПЕКТ",
+                "house": "12",
+                "addressString": "Россия, Санкт-Петербург, ШЛИССЕЛЬБУРГСКИЙ ПРОСПЕКТ, 12"
+            },
+            "recipient": {
+                "contactName": str(getattr(order, 'first_name', 'Получатель') + ' ' + getattr(order, 'last_name', '')).strip()[:100],
+                "phone": normalize_phone_for_ozon(getattr(order, 'phone', '')),
+                "email": str(getattr(order, 'email', '')).strip(),
+                "countryCode": "RU",
+                "region": str(getattr(order, 'region', 'Не указан')).strip(),
+                "city": str(getattr(order, 'city', 'Не указан')).strip(),
+                "addressString": str(getattr(order, 'address', 'ПВЗ СДЭК')).strip()
+            },
+            "places": [{
+                "placeNumber": str(order.pk),
+                "weight": int(box_weight),
+                "length": int(box_length),
+                "width": int(box_width),
+                "height": int(box_height),
+                "items": order_items_for_api
+            }]
+        }
+        
+        logger.info(f"📦 СДЭК: Заказ #{order.pk} → ПВЗ {point_id_int} | Вес: {box_weight}г | Тариф: {tariff_id}")
+        
+        # 5. Отправляем в ApiShip
+        apiship_result = apiship_client.create_order(apiship_payload)
+        
+        if apiship_result.get("success"):
+            apiship_order_id = str(apiship_result["data"]["orderId"])
+            order.apiship_order_id = apiship_order_id
+            order.cdek_tariff_id = tariff_id
+            order.save(update_fields=['apiship_order_id', 'cdek_tariff_id'])
+            logger.info(f"✅ Заказ #{order.pk} передан в СДЭК, ID: {apiship_order_id}")
+            return {'success': True, 'apiship_order_id': apiship_order_id, 'error': None}
+        else:
+            error_msg = apiship_result.get('error')
+            error_details = apiship_result.get('details')
+            logger.error(f"❌ СДЭК ошибка для заказа #{order.pk}: {error_msg} | {error_details}")
+            return {'success': False, 'apiship_order_id': None, 'error': f"{error_msg}: {error_details}"}
+            
+    except Exception as e:
+        logger.exception(f"💥 Критическая ошибка СДЭК для заказа #{order.pk}: {e}")
+        return {'success': False, 'apiship_order_id': None, 'error': str(e)}
+
+def send_order_to_delivery(order):
+    """
+    Универсальный диспетчер: определяет службу доставки и вызывает нужную функцию.
+    """
+    provider = getattr(order, 'delivery_provider', None)
+    
+    if not provider:
+        # Автоопределение по наличию ID
+        if getattr(order, 'ozon_point_id', None):
+            provider = 'ozon'
+        elif getattr(order, 'cdek_point_id', None):
+            provider = 'cdek'
+        else:
+            logger.info(f"ℹ️ Заказ #{order.pk}: служба доставки не определена (возможно, самовывоз)")
+            return {'success': True, 'apiship_order_id': None, 'error': None, 'skipped': True}
+    
+    logger.info(f"🚚 Заказ #{order.pk}: провайдер '{provider}'")
+    
+    if provider == 'ozon':
+        return send_order_to_apiship(order)
+    elif provider == 'cdek':
+        return send_order_to_cdek(order)
+    elif provider == 'pickup':
+        logger.info(f"ℹ️ Заказ #{order.pk}: самовывоз, отправка в СД не требуется")
+        return {'success': True, 'apiship_order_id': None, 'error': None, 'skipped': True}
+    else:
+        logger.error(f"❌ Неизвестный провайдер: {provider}")
+        return {'success': False, 'error': f'Неизвестный провайдер: {provider}', 'apiship_order_id': None}

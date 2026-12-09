@@ -408,3 +408,36 @@ def ozon_delivery_checkout(request):
         'tariff_id': tariff.get('tariffId'),
         'provider_key': 'ozonlog',
     })
+
+
+@require_GET
+def cdek_pvz_list(request):
+    """
+    HTMX-эндпоинт для получения списка ПВЗ СДЭК.
+    GET /orders/cdek-pvz-list/?ozon_city=Москва
+    """
+    raw_city = (request.GET.get('ozon_city') or '').strip()
+    
+    if not raw_city:
+        return HttpResponse("<p class='text-gray-500 text-sm text-center py-4'>Введите город для поиска ПВЗ СДЭК</p>")
+
+    city = raw_city.split(',')[0].strip()
+    
+    cache_key = f"apiship_pvz_cdek_{_norm(city).replace(' ', '_')}"
+    points = cache.get(cache_key)
+    
+    if points is None:
+        # 🔥 Используем service="cdek"
+        data = ApiShipClient().get_all_pvz(city=city, service="cdek", max_points=500)
+        if 'error' in data:
+            logger.error(f"Ошибка загрузки ПВЗ СДЭК: {data['error']}")
+            return HttpResponse(f"<p class='text-red-500 text-sm text-center py-4'>Ошибка загрузки ПВЗ СДЭК: {data['error']}</p>")
+        points = data.get('rows', [])
+        cache.set(cache_key, points, 60 * 30)
+
+    context = {
+        'pvz_list': points[:50], # Ограничим первыми 50 для скорости, можно добавить пагинацию как у Ozon
+        'city': city,
+    }
+
+    return render(request, 'orders/partials/cdek_pvz_list.html', context)

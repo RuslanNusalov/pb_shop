@@ -10,6 +10,13 @@ from main.models import Product, ProductSize
 
 
 class Order(models.Model):
+    DELIVERY_METHOD_CHOICES = [
+        ('pickup', 'Самовывоз'),
+        ('ozon_pvz', 'Ozon Доставка (Пункт выдачи)'),
+        ('ozon_courier', 'Ozon Доставка (Курьер)'),
+        ('cdek_pvz', 'СДЭК (Пункт выдачи)'),
+        ('cdek_door', 'СДЭК (До двери)'),
+    ]
     STATUS_CHOICES = [
         ('pending', 'Ожидает оплаты'),
         ('paid', 'Оплачен (в обработке)'),
@@ -20,11 +27,14 @@ class Order(models.Model):
         ('expired', 'Срок оплаты истёк'),
     ]
 
-    DELIVERY_METHOD_CHOICES = [
-        ('pickup', 'Самовывоз'),
-        ('cdek', 'СДЭК'),
-        ('ozon_pvz', 'Ozon Доставка (Пункт выдачи)'),
-        ('ozon_courier', 'Ozon Доставка (Курьер)'),
+    # 🔥 Универсальное поле для диспетчера
+    DELIVERY_OZON = 'ozon'
+    DELIVERY_CDEK = 'cdek'
+    DELIVERY_PICKUP = 'pickup'
+    DELIVERY_CHOICES = [
+        (DELIVERY_OZON, 'Ozon Доставка'),
+        (DELIVERY_CDEK, 'СДЭК'),
+        (DELIVERY_PICKUP, 'Самовывоз'),
     ]
 
     # ==========================================================
@@ -148,6 +158,19 @@ class Order(models.Model):
         blank=True, 
         null=True, 
         verbose_name="ID тарифа Ozon (ApiShip)"
+    )
+
+    cdek_point_id = models.CharField(max_length=50, blank=True, null=True, verbose_name="ID ПВЗ СДЭК")
+    cdek_tariff_id = models.IntegerField(blank=True, null=True, verbose_name="ID тарифа СДЭК")
+    cdek_point_name = models.CharField(max_length=255, blank=True, null=True, verbose_name="Название ПВЗ СДЭК")
+
+    
+    delivery_provider = models.CharField(
+        max_length=20, 
+        choices=DELIVERY_CHOICES, 
+        blank=True, 
+        null=True,
+        verbose_name="Служба доставки"
     )
 
     apiship_order_id = models.CharField(
