@@ -301,7 +301,7 @@ def ozon_pvz_list(request):
     points = cache.get(cache_key)
     
     if points is None:
-        data = ApiShipClient().get_all_pvz(city=city, service="ozonlog", hide_postamats=True    )
+        data = ApiShipClient().get_all_pvz(city=city, service="ozonlog", hide_postamats=True)
         if 'error' in data:
             logger.error(f"Ошибка загрузки ПВЗ: {data['error']}")
             return HttpResponse(f"<p class='text-red-500 text-sm text-center py-4'>Ошибка загрузки ПВЗ: {data['error']}</p>")
