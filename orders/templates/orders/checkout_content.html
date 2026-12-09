@@ -495,11 +495,12 @@
                     }
                 }
             } else if (isCdek) {
-            // 🔥 Для СДЭК проверяем, что выбран ПВЗ
-            const cdekPointId = document.getElementById('cdek-point-id');
-            if (!cdekPointId || !cdekPointId.value) {
-                isValid = false;
-                btnText = 'Выберите пункт выдачи СДЭК';
+                // 🔥 Для СДЭК проверяем, что выбран ПВЗ
+                const cdekPointId = document.getElementById('cdek-point-id');
+                if (!cdekPointId || !cdekPointId.value) {
+                    isValid = false;
+                    btnText = 'Выберите пункт выдачи СДЭК';
+                }
             }
 
             submitBtn.disabled = !isValid;
@@ -643,7 +644,7 @@
             setTimeout(initDaData, 50);
         }
         
-        document.body.addEventListener('htmx:load', function() { 
+        document.body.addEventListener('htmx:load', function() {
             setTimeout(initDaData, 100); 
         });
 
