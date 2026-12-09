@@ -119,7 +119,7 @@ class ApiShipClient:
             logger.error(f"❌ ApiShip ошибка: {e}")
             return {"error": str(e)}
 
-    def get_all_pvz(self, city, service="ozonlog", max_points=3000):
+    def get_all_pvz(self, city, service="ozonlog", max_points=3000, hide_postamats=False):
         """Тянет все ПВЗ города постранично (для локального поиска по улице)."""
         all_rows = []
         offset = 0
@@ -131,6 +131,19 @@ class ApiShipClient:
                 return data if not all_rows else {'rows': all_rows, 'meta': {'total': len(all_rows)}}
 
             rows = data.get('rows', [])
+            # 🔥 ФИЛЬТРАЦИЯ: если флаг True, убираем постаматы
+            if hide_postamats:
+                filtered_rows = []
+                for r in rows:
+                    # Проверяем тип доставки или название
+                    delivery_type = str(r.get('delivery_type', '')).upper()
+                    name = str(r.get('name', '')).upper()
+                    
+                    if 'POSTAMAT' in delivery_type or 'BOX' in name:
+                        continue # Пропускаем постамат
+                        
+                    filtered_rows.append(r)
+                rows = filtered_rows
             all_rows.extend(rows)
 
             total = (data.get('meta') or {}).get('total', 0)
