@@ -412,19 +412,30 @@
             ozonBlock.classList.add('hidden');
             cdekBlock.classList.add('hidden');
             addressBlock.classList.add('hidden');
+            
+            const ozonPhone = document.getElementById('ozon_phone');
+            const ozonAddress = document.getElementById('ozon_full_address');
 
             if (isOzon) {
                 ozonBlock.classList.remove('hidden');
                 deliveryMethodInput.value = 'ozon';
+
+                if (ozonPhone) ozonPhone.setAttribute('required', '');
+                if (ozonAddress) ozonAddress.setAttribute('required', '');
+                
                 addressFields.forEach(f => f.removeAttribute('required'));
-                initPhoneMasks(); // 🔥 Переинициализация маски для Ozon
+                initPhoneMasks();
             } else if (isCdek) {
                 cdekBlock.classList.remove('hidden');
                 addressBlock.classList.remove('hidden');
                 deliveryMethodInput.value = 'cdek';
+
+                if (ozonPhone) ozonPhone.removeAttribute('required');
+                if (ozonAddress) ozonAddress.removeAttribute('required');
+
                 addressFields.forEach(f => f.removeAttribute('required'));
                 updateSummaryDelivery(0, 'Рассчитывается менеджером');
-                initPhoneMasks(); // 🔥 Переинициализация маски для СДЭК
+                initPhoneMasks();
             }
             validateForm();
         }
