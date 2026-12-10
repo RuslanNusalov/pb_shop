@@ -2,9 +2,11 @@
 <div class="space-y-2 max-h-64 overflow-y-auto custom-scrollbar pr-1">
     {% for pvz in pvz_list %}
         <label class="flex items-start space-x-3 p-3 border border-gray-200 rounded-sm cursor-pointer hover:border-black hover:bg-gray-50 transition-colors group">
-            <input type="radio" name="selected_cdek_pvz" value="{{ pvz.id }}" 
-                   data-name="{{ pvz.name }}" 
-                   data-address="{{ pvz.address }}"
+            <input type="radio" 
+                   name="selected_cdek_pvz" 
+                   value="{{ pvz.id }}" 
+                   data-name="{{ pvz.name|force_escape }}" 
+                   data-address="{{ pvz.address|force_escape }}"
                    class="mt-1 h-4 w-4 text-black border-black focus:ring-0 cursor-pointer">
             <div class="flex-1 min-w-0">
                 <div class="flex items-center space-x-2">
@@ -21,27 +23,3 @@
         <p class="text-gray-500 text-sm text-center py-4">ПВЗ СДЭК не найдены. Попробуйте другой адрес.</p>
     {% endfor %}
 </div>
-
-<script>
-    document.querySelectorAll('input[name="selected_cdek_pvz"]').forEach(radio => {
-        if (radio.dataset.bound) return;
-        radio.dataset.bound = '1';
-        
-        radio.addEventListener('change', function() {
-            document.getElementById('cdek-point-id').value = this.value;
-            document.getElementById('cdek-point-name').value = this.dataset.name;
-            document.getElementById('delivery-provider').value = 'cdek';
-            
-            // Визуальное выделение
-            document.querySelectorAll('input[name="selected_cdek_pvz"]').forEach(r => {
-                r.closest('label').classList.remove('border-black', 'bg-gray-50');
-            });
-            this.closest('label').classList.add('border-black', 'bg-gray-50');
-            
-            console.log(`✅ Выбран СДЭК ПВЗ: ${this.dataset.name} (ID: ${this.value})`);
-            
-            // Активируем кнопку отправки
-            if (typeof validateForm === 'function') validateForm();
-        });
-    });
-</script>

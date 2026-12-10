@@ -641,10 +641,88 @@
             setTimeout(initDaDataCdek, 50);
         }
         
+        window.validateForm = validateForm;
         document.body.addEventListener('htmx:load', function() {
             setTimeout(initDaData, 100); 
         });
 
+        // ==========================================
+        // 5. ДЕЛЕГИРОВАНИЕ СОБЫТИЙ ДЛЯ СДЭК ПВЗ
+        // ==========================================
+        // Слушаем изменения на уровне документа — работает даже для новых элементов
+        document.addEventListener('change', function(e) {
+            if (e.target && e.target.name === 'selected_cdek_pvz') {
+                const radio = e.target;
+                
+                // Заполняем скрытые поля
+                const pointIdField = document.getElementById('cdek-point-id');
+                const pointNameField = document.getElementById('cdek-point-name');
+                const providerField = document.getElementById('delivery-provider');
+                
+                if (pointIdField) pointIdField.value = radio.value;
+                if (pointNameField) pointNameField.value = radio.dataset.name || '';
+                if (providerField) providerField.value = 'cdek';
+                
+                // Визуальное выделение выбранного
+                document.querySelectorAll('input[name="selected_cdek_pvz"]').forEach(r => {
+                    const lbl = r.closest('label');
+                    if (lbl) {
+                        lbl.classList.remove('border-black', 'bg-gray-50');
+                        lbl.classList.add('border-gray-200', 'bg-white');
+                    }
+                });
+                
+                const selectedLabel = radio.closest('label');
+                if (selectedLabel) {
+                    selectedLabel.classList.remove('border-gray-200', 'bg-white');
+                    selectedLabel.classList.add('border-black', 'bg-gray-50');
+                }
+                
+                console.log(`✅ Выбран СДЭК ПВЗ: ${radio.dataset.name} (ID: ${radio.value})`);
+                
+                // Запускаем валидацию формы
+                if (typeof validateForm === 'function') {
+                    validateForm();
+                }
+            }
+        });
+
+        // ==========================================
+        // 6. ДЕЛЕГИРОВАНИЕ СОБЫТИЙ ДЛЯ OZON ПВЗ
+        // ==========================================
+        document.addEventListener('change', function(e) {
+            if (e.target && e.target.name === 'ozon_point_radio') {
+                const radio = e.target;
+                
+                // Заполняем скрытые поля
+                const pointIdField = document.getElementById('ozon-point-id');
+                const pointNameField = document.getElementById('ozon-point-name');
+                const deliveryMethodField = document.getElementById('delivery-method');
+                
+                if (pointIdField) pointIdField.value = radio.value;
+                if (pointNameField) pointNameField.value = radio.dataset.name || '';
+                if (deliveryMethodField) deliveryMethodField.value = 'ozon';
+                
+                // Визуальное выделение
+                document.querySelectorAll('.pvz-item').forEach(el => {
+                    el.classList.remove('border-black', 'bg-blue-50');
+                    el.classList.add('border-gray-200', 'bg-white');
+                });
+                
+                const selectedLabel = radio.closest('.pvz-item');
+                if (selectedLabel) {
+                    selectedLabel.classList.remove('border-gray-200', 'bg-white');
+                    selectedLabel.classList.add('border-black', 'bg-blue-50');
+                }
+                
+                console.log(`✅ Выбран Ozon ПВЗ: ${radio.dataset.name} (ID: ${radio.value})`);
+                
+                // Запускаем валидацию
+                if (typeof validateForm === 'function') {
+                    validateForm();
+                }
+            }
+        });
     })();
 </script>
 
