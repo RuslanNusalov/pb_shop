@@ -210,7 +210,13 @@
                                 <label for="{{ form.phone.id_for_label }}" class="block text-sm font-medium text-black mb-1">
                                     Телефон *
                                 </label>
-                                {{ form.phone }}
+                                <input type="tel" 
+                                    name="phone" 
+                                    id="id_phone"
+                                    placeholder="+7 (999) 123-45-67"
+                                    pattern="[\+]?[0-9\s\-\(\)]{10,20}"
+                                    class="w-full border border-gray-300 rounded-sm px-3 py-2 text-sm focus:outline-none focus:border-black transition-colors"
+                                    required>
                                 {% if form.phone.errors %}
                                     <div class="text-red-500 text-xs mt-1">{{ form.phone.errors.0 }}</div>
                                 {% endif %}
@@ -352,7 +358,7 @@
         }
 
         function initPhoneMasks() {
-            const phoneInputs = document.querySelectorAll('#ozon_phone, input[name="phone"]');
+            const phoneInputs = document.querySelectorAll('#ozon_phone');
             phoneInputs.forEach(input => {
                 if (input && typeof IMask !== 'undefined') {
                     // 🔥 Сбрасываем флаг, чтобы маска применялась даже к скрытым полям
@@ -589,6 +595,9 @@
                     if (!suggestion || !suggestion.data) return;
                     
                     const city = suggestion.data.city || suggestion.data.settlement || suggestion.data.region || '';
+                    const street = suggestion.data.street || '';
+                    const house = suggestion.data.house || '';
+                    
                     jQuery("#cdek_city").val(city);
                     
                     setTimeout(function() {
@@ -597,7 +606,8 @@
                                 target: "#cdek-pvz-container",
                                 swap: "innerHTML",
                                 values: {
-                                    ozon_city: city
+                                    ozon_city: city,
+                                    ozon_street: street + (house ? ' ' + house : '')  // 🔥 Передаём улицу
                                 }
                             });
                         }

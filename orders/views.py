@@ -413,30 +413,46 @@ def ozon_delivery_checkout(request):
 @require_GET
 def cdek_pvz_list(request):
     """
-    HTMX-эндпоинт для получения списка ПВЗ СДЭК.
-    GET /orders/cdek-pvz-list/?ozon_city=Москва
+    HTMX-эндпоинт для получения списка ПВЗ СДЭК с фильтрацией по улице.
     """
     raw_city = (request.GET.get('ozon_city') or '').strip()
+    street_q = (request.GET.get('ozon_street') or '').strip()
     
     if not raw_city:
         return HttpResponse("<p class='text-gray-500 text-sm text-center py-4'>Введите город для поиска ПВЗ СДЭК</p>")
 
     city = raw_city.split(',')[0].strip()
-    
+    if not street_q and ',' in raw_city:
+        street_q = ','.join(raw_city.split(',')[1:]).strip()
+
     cache_key = f"apiship_pvz_cdek_{_norm(city).replace(' ', '_')}"
     points = cache.get(cache_key)
     
     if points is None:
-        # 🔥 Используем service="cdek"
-        data = ApiShipClient().get_all_pvz(city=city, service="cdek", max_points=500)
+        # 🔥 Ограничиваем до 200 точек для скорости (вместо 500)
+        data = ApiShipClient().get_all_pvz(city=city, service="cdek", max_points=200)
         if 'error' in data:
             logger.error(f"Ошибка загрузки ПВЗ СДЭК: {data['error']}")
-            return HttpResponse(f"<p class='text-red-500 text-sm text-center py-4'>Ошибка загрузки ПВЗ СДЭК: {data['error']}</p>")
+            return HttpResponse("<p class='text-red-500 text-sm text-center py-4'>Ошибка загрузки ПВЗ СДЭК. Попробуйте позже.</p>")
         points = data.get('rows', [])
         cache.set(cache_key, points, 60 * 30)
 
+    # 🔥 Фильтрация по улице (если указана)
+    if street_q:
+        search_tokens = _norm(street_q).split()
+        filtered_points = []
+        for p in points:
+            raw_addr = f"{p.get('street', '')} {p.get('address', '')} {p.get('house', '')}"
+            norm_addr = _norm(raw_addr)
+            if all(token in norm_addr for token in search_tokens):
+                filtered_points.append(p)
+        points = filtered_points
+
+    # 🔥 Ограничиваем вывод первыми 30 точками для скорости
+    points = points[:30]
+
     context = {
-        'pvz_list': points[:50], # Ограничим первыми 50 для скорости, можно добавить пагинацию как у Ozon
+        'pvz_list': points,
         'city': city,
     }
 

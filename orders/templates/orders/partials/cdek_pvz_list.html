@@ -18,18 +18,19 @@
             </div>
         </label>
     {% empty %}
-        <p class="text-gray-500 text-sm text-center py-4">ПВЗ СДЭК в этом городе не найдены</p>
+        <p class="text-gray-500 text-sm text-center py-4">ПВЗ СДЭК не найдены. Попробуйте другой адрес.</p>
     {% endfor %}
 </div>
 
 <script>
-    // Логика выбора ПВЗ СДЭК (аналогично Ozon)
     document.querySelectorAll('input[name="selected_cdek_pvz"]').forEach(radio => {
+        if (radio.dataset.bound) return;
+        radio.dataset.bound = '1';
+        
         radio.addEventListener('change', function() {
-            // Заполняем скрытые поля в основной форме
             document.getElementById('cdek-point-id').value = this.value;
             document.getElementById('cdek-point-name').value = this.dataset.name;
-            document.getElementById('delivery-provider').value = 'cdek'; // 🔥 Указываем провайдера
+            document.getElementById('delivery-provider').value = 'cdek';
             
             // Визуальное выделение
             document.querySelectorAll('input[name="selected_cdek_pvz"]').forEach(r => {
@@ -38,6 +39,9 @@
             this.closest('label').classList.add('border-black', 'bg-gray-50');
             
             console.log(`✅ Выбран СДЭК ПВЗ: ${this.dataset.name} (ID: ${this.value})`);
+            
+            // Активируем кнопку отправки
+            if (typeof validateForm === 'function') validateForm();
         });
     });
 </script>
