@@ -323,7 +323,7 @@ def send_order_to_cdek(order):
             width=box_width,
             height=box_height,
             receiver_city=receiver_city,
-            provider_key="cdek"  # 🔥 ИСПОЛЬЗУЕМ НАЙДЕННЫЙ КЛЮЧ
+            provider_key="cdek"
         )
         
         if not available_tariffs:

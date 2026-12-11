@@ -109,13 +109,13 @@ def robokassa_result(request):
     
     logger.info(f"✅ Заказ #{order.pk} оплачен на сумму {out_sum} ₽")
 
-    # 6. Отправка в ApiShip (если это Ozon-доставка)
-    from orders.services import send_order_to_apiship
-    apiship_result = send_order_to_apiship(order)
+    # 6. Отправка в доставку (диспетчер определит провайдера)
+    from orders.services import send_order_to_delivery
+    delivery_result = send_order_to_delivery(order)
     
-    if not apiship_result['success'] and apiship_result['error'] != 'Не Ozon-доставка':
+    if not delivery_result.get('success') and not delivery_result.get('skipped'):
         # Логируем ошибку, но не блокируем ответ Robokassa
-        logger.warning(f"⚠️ Заказ #{order.pk} оплачен, но не отправлен в ApiShip: {apiship_result['error']}")
+        logger.warning(f"⚠️ Заказ #{order.pk} оплачен, но не отправлен в доставку: {delivery_result.get('error')}")
 
     # 7. Отвечаем Robokassa, что всё ок
     return HttpResponse(f'OK{inv_id}')

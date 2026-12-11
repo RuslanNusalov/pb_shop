@@ -108,6 +108,24 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
             form_data['postal_code'] = form_data.get('postal_code') or "000000"
         # ==========================================
 
+        elif delivery_method == 'cdek':
+            # Для СДЭК берём телефон из общего поля (оно уже в form_data)
+            # Адрес подставляем из названия ПВЗ
+            if not form_data.get('address'):
+                form_data['address'] = f"ПВЗ СДЭК: {form_data.get('cdek_point_name', 'Не указан')}"
+            if not form_data.get('city'):
+                form_data['city'] = form_data.get('cdek_city', 'Не указан')
+            
+            # Имя и Фамилия: подставляем данные пользователя или заглушку
+            if not form_data.get('first_name'):
+                form_data['first_name'] = request.user.first_name if request.user.is_authenticated else "Покупатель"
+            if not form_data.get('last_name'):
+                form_data['last_name'] = request.user.last_name if request.user.is_authenticated else "Интернет-магазин"
+            
+            # Остальные обязательные поля адреса
+            form_data['region'] = form_data.get('region') or "Не указан"
+            form_data['postal_code'] = form_data.get('postal_code') or "000000"
+
         form = OrderForm(form_data, user=request.user)
 
         if not form.is_valid():
@@ -152,6 +170,8 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
                     delivery_comment = f"Доставка Ozon. ПВЗ: {form_data.get('ozon_point_name', 'Не указан')} (ID: {form_data.get('ozon_point_id', '')}). Стоимость доставки: {delivery_cost} ₽"
                 elif delivery_method == 'pickup':
                     delivery_comment = "Самовывоз из магазина"
+                elif delivery_method == 'cdek':
+                    delivery_comment = f"Доставка СДЭК. ПВЗ: {form_data.get('cdek_point_name', 'Не указан')} (ID: {form_data.get('cdek_point_id', '')}). Стоимость доставки: {delivery_cost} ₽"
                 
                 user_instructions = form.cleaned_data.get('special_instructions', '').strip()
                 final_instructions = f"{delivery_comment}\n{user_instructions}".strip() if delivery_comment else user_instructions
@@ -177,6 +197,9 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
                     delivery_method=delivery_method,
                     ozon_point_id=form_data.get('ozon_point_id', ''),
                     ozon_point_name=form_data.get('ozon_point_name', ''),
+                    cdek_point_id=form_data.get('cdek_point_id', ''),
+                    cdek_point_name=form_data.get('cdek_point_name', ''),
+                    delivery_provider=form_data.get('delivery_provider', ''),
                 )
                 # 🔥 ДОБАВЛЕНО: Сохраняем tariff_id для ApiShip
                 if delivery_method == 'ozon':
