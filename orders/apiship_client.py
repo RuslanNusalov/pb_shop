@@ -154,16 +154,24 @@ class ApiShipClient:
         return {'rows': all_rows, 'meta': {'total': len(all_rows)}}
 
 
-    def get_available_tariffs(self, point_out_id, weight, length, width, height, receiver_city="Санкт-Петербург"):
+    def get_available_tariffs(self, point_out_id, weight, length, width, height, 
+                          receiver_city="Санкт-Петербург", provider_key="ozonlog"):
         """
         Получает список доступных тарифов для конкретного ПВЗ через калькулятор ApiShip.
         Полностью соответствует документации: https://apiship.ru/docs/api/calculator/
+        
+        Args:
+            point_out_id: ID пункта выдачи
+            weight: вес в граммах
+            length, width, height: габариты в см
+            receiver_city: город получателя
+            provider_key: ключ провайдера ('ozonlog' или 'cdek')
         """
         url = f"{self.base_url}/calculator"
         
         payload = {
-            # 🔥 providerKeys — это МАССИВ (не строка!)
-            "providerKeys": ["ozonlog"],
+            # 🔥 providerKeys — это МАССИВ, используем переданный provider_key
+            "providerKeys": [provider_key],
             
             # 🔥 Полная структура FROM (ваш склад отправления)
             "from": {
@@ -175,7 +183,7 @@ class ApiShipClient:
             # 🔥 Полная структура TO (ПВЗ назначения)
             "to": {
                 "countryCode": "RU",
-                "region": receiver_city,  # например "Санкт-Петербург"
+                "region": receiver_city,
                 "city": receiver_city,
                 "pointId": int(point_out_id)
             },
@@ -201,7 +209,7 @@ class ApiShipClient:
         }
         
         try:
-            logger.info(f"📤 ApiShip calculator для ПВЗ {point_out_id} (вес {weight}г, {length}×{width}×{height}см)")
+            logger.info(f"📤 ApiShip calculator для ПВЗ {point_out_id} (провайдер: {provider_key}, вес {weight}г, {length}×{width}×{height}см)")
             response = requests.post(url, json=payload, headers=self._get_headers(), timeout=20)
             
             logger.info(f"📥 ApiShip статус: {response.status_code}")
@@ -220,17 +228,17 @@ class ApiShipClient:
             delivery_to_point = data.get('deliveryToPoint', [])
             if delivery_to_point:
                 for provider_block in delivery_to_point:
-                    # Фильтруем только нужного провайдера
-                    if provider_block.get('providerKey') == 'ozonlog':
+                    # 🔥 Фильтруем по переданному provider_key
+                    if provider_block.get('providerKey') == provider_key:
                         tariffs = provider_block.get('tariffs', [])
                         all_tariffs.extend(tariffs)
             
-            logger.info(f"📋 Найдено тарифов для ozonlog: {len(all_tariffs)}")
+            logger.info(f"📋 Найдено тарифов для {provider_key}: {len(all_tariffs)}")
             
             if all_tariffs:
                 logger.info(f"📋 Первый тариф: ID={all_tariffs[0].get('tariffId')}, "
-                           f"название={all_tariffs[0].get('tariffName')}, "
-                           f"стоимость={all_tariffs[0].get('deliveryCost')}₽")
+                        f"название={all_tariffs[0].get('tariffName')}, "
+                        f"стоимость={all_tariffs[0].get('deliveryCost')}₽")
             
             return all_tariffs
             
