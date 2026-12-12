@@ -1,0 +1,39 @@
+{# orders/templates/orders/partials/cdek_delivery_cost.html #}
+<div class="mt-3 space-y-2">
+    <div class="text-xs text-gray-600 mb-2">
+        📦 Габариты упаковки: {{ box_dimensions }}, вес {{ box_weight }}г
+    </div>
+    
+    {% for tariff in tariffs %}
+    <label class="flex items-start space-x-3 p-3 border border-gray-200 rounded-sm cursor-pointer hover:border-black hover:bg-gray-50 transition-colors">
+        <input type="radio" 
+               name="selected_cdek_tariff" 
+               value="{{ tariff.tariffId }}"
+               data-cost="{{ tariff.deliveryCost }}"
+               data-name="{{ tariff.tariffName }}"
+               data-days="{{ tariff.daysMin }}{% if tariff.daysMax %}-{{ tariff.daysMax }}{% endif %}"
+               class="mt-1 h-4 w-4 text-black border-black focus:ring-0 cursor-pointer"
+               {% if forloop.first %}checked{% endif %}>
+        <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between">
+                <span class="font-medium text-sm text-black">{{ tariff.tariffName }}</span>
+                <span class="text-lg font-bold text-black">₽{{ tariff.deliveryCost|floatformat:0 }}</span>
+            </div>
+            <div class="text-xs text-gray-600 mt-1">
+                🕐 Срок доставки: 
+                {% if tariff.daysMin and tariff.daysMax %}
+                    {{ tariff.daysMin }}–{{ tariff.daysMax }} дн.
+                {% elif tariff.daysMin %}
+                    от {{ tariff.daysMin }} дн.
+                {% else %}
+                    уточняется
+                {% endif %}
+            </div>
+        </div>
+    </label>
+    {% endfor %}
+</div>
+
+{# Скрытые поля для передачи в форму (по умолчанию первый тариф) #}
+<input type="hidden" name="cdek_delivery_cost" id="cdek-delivery-cost" value="{{ tariffs.0.deliveryCost }}">
+<input type="hidden" name="cdek_tariff_id" id="cdek-tariff-id" value="{{ tariffs.0.tariffId }}">

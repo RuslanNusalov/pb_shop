@@ -7,7 +7,12 @@
                    value="{{ pvz.id }}" 
                    data-name="{{ pvz.name|force_escape }}" 
                    data-address="{{ pvz.address|force_escape }}"
-                   class="mt-1 h-4 w-4 text-black border-black focus:ring-0 cursor-pointer">
+                   class="mt-1 h-4 w-4 text-black border-black focus:ring-0 cursor-pointer"
+                   hx-get="{% url 'orders:cdek_delivery_checkout' %}"
+                   hx-target="#cdek-delivery-cost-block"
+                   hx-swap="innerHTML"
+                   hx-include="#cdek_city"
+                   hx-vals='{"map_point_id": "{{ pvz.id }}", "point_name": "{{ pvz.name|force_escape }}", "point_address": "{{ pvz.address|force_escape }}"}'>
             <div class="flex-1 min-w-0">
                 <div class="flex items-center space-x-2">
                     <span class="text-lg flex-shrink-0">📦</span>

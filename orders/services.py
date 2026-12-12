@@ -19,19 +19,12 @@ logger = logging.getLogger(__name__)
 def send_order_to_apiship(order):
     """
     Отправляет заказ в ApiShip (Ozon) после успешной оплаты.
-    
-    Args:
-        order: Объект Order с заполненными данными
-        
-    Returns:
-        dict: {'success': bool, 'apiship_order_id': str|None, 'error': str|None}
     """
-    # Проверяем, что это заказ с доставкой Ozon
     d_method = getattr(order, 'delivery_method', '')
     o_point_id = getattr(order, 'ozon_point_id', '')
     
     if 'ozon' not in str(d_method).lower() or not o_point_id:
-        logger.info(f"ℹ️ Заказ #{order.pk} не является Ozon-доставкой, пропускаем отправку в ApiShip")
+        logger.info(f"ℹ️ Заказ #{order.pk} не является Ozon-доставкой, пропускаем")
         return {'success': False, 'error': 'Не Ozon-доставка', 'apiship_order_id': None}
     
     try:
@@ -43,12 +36,8 @@ def send_order_to_apiship(order):
             logger.warning(f"⚠️ Заказ #{order.pk} не содержит товаров")
             return {'success': False, 'error': 'Нет товаров в заказе', 'apiship_order_id': None}
         
-        # 🔥 ОПТИМИЗАЦИЯ: подтягиваем связанные объекты одним запросом
         items_qs = order_items.all().select_related(
-            'product', 
-            'product__category', 
-            'product_size', 
-            'product_size__size'
+            'product', 'product__category', 'product_size', 'product_size__size'
         )
         
         for item in items_qs:
@@ -56,27 +45,21 @@ def send_order_to_apiship(order):
             qty = max(int(getattr(item, 'quantity', 1) or 1), 1)
             item_price = float(getattr(item, 'price', 0) or 0)
             
-            # Определяем габариты по категории
             category = getattr(product, 'category', None)
             category_slug = getattr(category, 'slug', '') if category else ''
             dims = CATEGORY_DIMENSIONS.get(category_slug, DEFAULT_DIMENSIONS)
-            
             item_weight_g = max(int(dims['weight_kg'] * 1000), 1)
             
-            # 🔥 Берем SKU ТОЛЬКО из ProductSize
             articul = getattr(item.product_size, 'ozon_sku', '') or ''
             
             if not articul:
-                # 🔥 ПОДСТРАХОВКА: безопасное получение имени размера
                 size_name = getattr(getattr(item.product_size, 'size', None), 'name', 'Неизвестный')
                 error_msg = f"У товара '{product.name}' (размер: {size_name}) не заполнен Ozon SKU"
                 logger.error(f"❌ {error_msg}")
                 return {'success': False, 'error': error_msg, 'apiship_order_id': None}
             
-            articul = str(articul)
-            
             order_items_for_api.append({
-                "articul": articul[:100],
+                "articul": str(articul)[:100],
                 "description": str(getattr(product, 'name', 'Товар'))[:100],
                 "quantity": qty,
                 "weight": item_weight_g,
@@ -86,7 +69,6 @@ def send_order_to_apiship(order):
                 "assessedCost": max(item_price, 1.0),
             })
         
-        # 🔥 ПОДСТРАХОВКА: проверяем, что список не пустой после цикла
         if not order_items_for_api:
             logger.error(f"❌ Заказ #{order.pk}: не удалось собрать данные ни одного товара")
             return {'success': False, 'error': 'Ошибка сбора данных товаров', 'apiship_order_id': None}
@@ -94,27 +76,13 @@ def send_order_to_apiship(order):
         # 2. Умная сборка упаковки
         box_length = max(item['length'] for item in order_items_for_api)
         box_width = max(item['width'] for item in order_items_for_api)
-        
-        raw_height_sum = sum(
-            item['height'] * item['quantity'] 
-            for item in order_items_for_api
-        )
-        box_height = max(
-            int(raw_height_sum * CLOTHING_COMPRESSION_RATIO),
-            MIN_PACKAGE_HEIGHT_CM
-        )
-        
-        items_total_weight = sum(
-            item['weight'] * item['quantity'] 
-            for item in order_items_for_api
-        )
+        raw_height_sum = sum(item['height'] * item['quantity'] for item in order_items_for_api)
+        box_height = max(int(raw_height_sum * CLOTHING_COMPRESSION_RATIO), MIN_PACKAGE_HEIGHT_CM)
+        items_total_weight = sum(item['weight'] * item['quantity'] for item in order_items_for_api)
         box_weight = items_total_weight + PACKAGING_WEIGHT_GRAMS
         
         # 3. Общая оценочная стоимость
-        total_assessed_cost = sum(
-            item_data["assessedCost"] * item_data["quantity"] 
-            for item_data in order_items_for_api
-        )
+        total_assessed_cost = sum(item_data["assessedCost"] * item_data["quantity"] for item_data in order_items_for_api)
         total_assessed_cost = max(float(total_assessed_cost), 1.0)
         assessed_cost_str = f"{total_assessed_cost:.2f}"
         
@@ -129,10 +97,8 @@ def send_order_to_apiship(order):
             logger.error(f"❌ ozon_point_id <= 0: {point_id_int}")
             return {'success': False, 'error': 'Неверный ID пункта выдачи', 'apiship_order_id': None}
         
-        # 5. Формируем payload для ozon_seller (FBS)
+        # 5. Получаем тарифы
         apiship_client = ApiShipClient()
-        
-        # Берем город из заказа, если нет - по умолчанию Санкт-Петербург
         receiver_city = getattr(order, 'city', 'Санкт-Петербург') or 'Санкт-Петербург'
         
         available_tariffs = apiship_client.get_available_tariffs(
@@ -141,7 +107,8 @@ def send_order_to_apiship(order):
             length=box_length,
             width=box_width,
             height=box_height,
-            receiver_city=receiver_city
+            receiver_city=receiver_city,
+            provider_key="ozonlog"  # 🔥 Явно указываем провайдер
         )
         
         if not available_tariffs:
@@ -149,10 +116,18 @@ def send_order_to_apiship(order):
             logger.error(f"❌ {error_msg}")
             return {'success': False, 'error': error_msg, 'apiship_order_id': None}
         
-        # 🔥 Берем первый (самый оптимальный) тариф
-        selected_tariff = available_tariffs[0]
+        # 🔥 Сортируем тарифы по стоимости и берём самый дешёвый
+        available_tariffs_sorted = sorted(
+            available_tariffs, 
+            key=lambda t: float(t.get('deliveryCost') or float('inf'))
+        )
         
-        # 🔥 В документации поле называется именно tariffId
+        # Логируем все найденные тарифы
+        logger.info(f"📋 Доступные тарифы Ozon для ПВЗ {point_id_int}:")
+        for i, t in enumerate(available_tariffs_sorted):
+            logger.info(f"   {i+1}. ID={t.get('tariffId')}, {t.get('tariffName')}: {t.get('deliveryCost')}₽")
+        
+        selected_tariff = available_tariffs_sorted[0]
         tariff_id = selected_tariff.get('tariffId')
         tariff_name = selected_tariff.get('tariffName', 'Без названия')
         tariff_cost = selected_tariff.get('deliveryCost', 0)
@@ -161,20 +136,18 @@ def send_order_to_apiship(order):
             logger.error(f"❌ Не удалось определить tariffId: {selected_tariff}")
             return {'success': False, 'error': 'Ошибка структуры тарифа', 'apiship_order_id': None}
             
-        logger.info(f"💰 Выбран тариф: ID={tariff_id}, имя='{tariff_name}', стоимость={tariff_cost}₽, ПВЗ={point_id_int}")
+        logger.info(f"💰 Ozon: выбран тариф ID={tariff_id}, '{tariff_name}', стоимость={tariff_cost}₽, ПВЗ={point_id_int}")
 
-
+        # 6. Формируем payload
         apiship_payload = {
             "order": {
                 "clientNumber": str(order.pk),
                 "providerKey": "ozonlog",
-                "pickupType": 2,               # 2 = сдача в пункт приёма (Drop-off)
-                "deliveryType": 2,             # 2 = доставка до ПВЗ
+                "pickupType": 2,
+                "deliveryType": 2,
                 "tariffId": int(tariff_id),
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
-                # "schemaCode": "MIX",           
-                # "warehouseId": getattr(settings, 'OZON_WAREHOUSE_ID', 1020005036570360)
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
@@ -211,35 +184,34 @@ def send_order_to_apiship(order):
                 "items": order_items_for_api
             }]
         }
+        
         logger.info(
-            f"📦 Заказ #{order.pk} → ApiShip | "
+            f"📦 Заказ #{order.pk} → ApiShip (Ozon) | "
             f"Товаров: {len(order_items_for_api)} | "
             f"Упаковка: {box_length}×{box_width}×{box_height}см | "
             f"Вес: {box_weight}г | "
-            f"Тариф: {apiship_payload['order']['tariffId']} | "
+            f"Тариф: {tariff_id} ({tariff_name}) | "
             f"ПВЗ: {point_id_int} | "
-            f"Сумма: {assessed_cost_str}₽ | "
-            f"Схема: MIX (авто)"
+            f"Сумма: {assessed_cost_str}₽"
         )
         
-        # 6. Отправляем в ApiShip
+        # 7. Отправляем в ApiShip
         apiship_result = apiship_client.create_order(apiship_payload)
         
         if apiship_result.get("success"):
             apiship_order_id = str(apiship_result["data"]["orderId"])
             order.apiship_order_id = apiship_order_id
-            order.save(update_fields=['apiship_order_id'])
+            order.ozon_tariff_id = tariff_id  # 🔥 Сохраняем tariff_id
+            order.save(update_fields=['apiship_order_id', 'ozon_tariff_id'])  # 🔥 Обновляем список полей
             logger.info(f"✅ Заказ #{order.pk} успешно передан в ApiShip, ID: {apiship_order_id}")
             return {'success': True, 'apiship_order_id': apiship_order_id, 'error': None}
         else:
             error_msg = apiship_result.get('error')
             error_details = apiship_result.get('details')
-
-            # 🔥 ПОДРОБНОЕ ЛОГИРОВАНИЕ для диагностики проблем с ПВЗ
             logger.error(
                 f"❌ ApiShip ошибка для заказа #{order.pk}:\n"
                 f"  ПВЗ: {point_id_int}\n"
-                f"  Тариф: {apiship_payload['order']['tariffId']}\n"
+                f"  Тариф: {tariff_id}\n"
                 f"  Вес: {box_weight}г\n"
                 f"  Габариты: {box_length}×{box_width}×{box_height}см\n"
                 f"  Товары: {[item['articul'] for item in order_items_for_api]}\n"
@@ -249,7 +221,7 @@ def send_order_to_apiship(order):
             return {'success': False, 'apiship_order_id': None, 'error': f"{error_msg}: {error_details}"}
             
     except Exception as e:
-        print(f"💥 Критическая ошибка при отправке заказа #{order.pk} в ApiShip: {e}")
+        logger.exception(f"💥 Критическая ошибка при отправке заказа #{order.pk} в ApiShip: {e}")  # 🔥 logger вместо print
         return {'success': False, 'apiship_order_id': None, 'error': str(e)}
 
 
@@ -331,9 +303,23 @@ def send_order_to_cdek(order):
             logger.error(f"❌ {error_msg}")
             return {'success': False, 'error': error_msg, 'apiship_order_id': None}
         
-        selected_tariff = available_tariffs[0]
+                # 🔥 Сортируем тарифы по стоимости и берём самый дешёвый
+        available_tariffs_sorted = sorted(
+            available_tariffs, 
+            key=lambda t: float(t.get('deliveryCost') or float('inf'))
+        )
+        
+        # Логируем все найденные тарифы для отладки
+        logger.info(f"📋 Доступные тарифы СДЭК для ПВЗ {point_id_int}:")
+        for i, t in enumerate(available_tariffs_sorted):
+            logger.info(f"   {i+1}. ID={t.get('tariffId')}, {t.get('tariffName')}: {t.get('deliveryCost')}₽")
+        
+        selected_tariff = available_tariffs_sorted[0]
         tariff_id = selected_tariff.get('tariffId')
         tariff_name = selected_tariff.get('tariffName', 'Без названия')
+        tariff_cost = selected_tariff.get('deliveryCost', 0)
+        
+        logger.info(f"💰 СДЭК: выбран тариф ID={tariff_id} ({tariff_name}), стоимость={tariff_cost}₽ для ПВЗ {point_id_int}")
         
         if not tariff_id:
             return {'success': False, 'error': 'Ошибка структуры тарифа СДЭК', 'apiship_order_id': None}
@@ -358,6 +344,7 @@ def send_order_to_cdek(order):
                 "paymentMethod": 4,     # 4 = предоплата
                 "isDeliveryPayedByRecipient": 0
             },
+            "services": [],
             "sender": {
                 "contactName": "Правый Берег",
                 "phone": "+79626940047",

@@ -25,6 +25,13 @@ from django.views.generic import DetailView, View
 
 from cart.models import PromoCode
 from cart.views import CartMixin
+from main.dimensions_config import (
+    CATEGORY_DIMENSIONS,
+    CLOTHING_COMPRESSION_RATIO,
+    DEFAULT_DIMENSIONS,
+    MIN_PACKAGE_HEIGHT_CM,
+    PACKAGING_WEIGHT_GRAMS,
+)
 from main.mixins import WishlistContextMixin
 from main.models import ProductSize
 
@@ -156,7 +163,12 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
                 total = subtotal - discount
                 
                 # БЕЗОПАСНОЕ получение стоимости доставки (превращаем в Decimal)
-                raw_delivery_cost = form_data.get('ozon_delivery_cost', 0) if delivery_method == 'ozon' else 0
+                if delivery_method == 'ozon':
+                    raw_delivery_cost = form_data.get('ozon_delivery_cost', 0)
+                elif delivery_method == 'cdek':
+                    raw_delivery_cost = form_data.get('cdek_delivery_cost', 0)
+                else:
+                    raw_delivery_cost = 0
                 try:
                     delivery_cost = Decimal(str(raw_delivery_cost).replace(',', '.'))
                 except (ValueError, TypeError):
@@ -200,6 +212,8 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
                     cdek_point_id=form_data.get('cdek_point_id', ''),
                     cdek_point_name=form_data.get('cdek_point_name', ''),
                     delivery_provider=form_data.get('delivery_provider', ''),
+                    delivery_cost=Decimal(str(raw_delivery_cost).replace(',', '.')),
+                    cdek_tariff_id=int(form_data.get('cdek_tariff_id', 0)) if delivery_method == 'cdek' else None,
                 )
                 # 🔥 ДОБАВЛЕНО: Сохраняем tariff_id для ApiShip
                 if delivery_method == 'ozon':
@@ -480,3 +494,105 @@ def cdek_pvz_list(request):
     }
 
     return render(request, 'orders/partials/cdek_pvz_list.html', context)
+
+
+@require_GET
+def cdek_delivery_checkout(request):
+    """Рассчитывает стоимость доставки СДЭК с реальными габаритами из корзины."""
+    map_point_id = request.GET.get('map_point_id', '')
+    city = request.GET.get('ozon_city', 'Москва')
+    point_name = request.GET.get('point_name') or f"ПВЗ СДЭК №{map_point_id}"
+    point_address = request.GET.get('point_address') or ''
+    
+    if not map_point_id:
+        return HttpResponse("<p class='text-red-500 text-xs'>Выберите пункт выдачи СДЭК.</p>")
+
+    # 🔥 Получаем корзину пользователя
+    from cart.models import Cart
+    cart = Cart.objects.filter(user=request.user).first()
+    
+    if not cart or not cart.items.exists():
+        return HttpResponse("<p class='text-red-500 text-xs'>Корзина пуста</p>")
+
+    # 🔥 Собираем реальные габариты товаров
+    cart_items = cart.items.select_related('product', 'product__category', 'product_size__size')
+    
+    order_items_for_api = []
+    for item in cart_items:
+        product = item.product
+        qty = max(int(getattr(item, 'quantity', 1) or 1), 1)
+        
+        # Определяем габариты по категории
+        category = getattr(product, 'category', None)
+        category_slug = getattr(category, 'slug', '') if category else ''
+        dims = CATEGORY_DIMENSIONS.get(category_slug, DEFAULT_DIMENSIONS)
+        
+        item_weight_g = max(int(dims['weight_kg'] * 1000), 1)
+        
+        order_items_for_api.append({
+            "length": int(dims['length_cm']),
+            "width": int(dims['width_cm']),
+            "height": int(dims['height_cm']),
+            "weight": item_weight_g,
+            "quantity": qty
+        })
+    
+    if not order_items_for_api:
+        return HttpResponse("<p class='text-red-500 text-xs'>Ошибка: нет товаров в корзине</p>")
+
+    # 🔥 Рассчитываем габариты упаковки (как в send_order_to_cdek)
+    box_length = max(item['length'] for item in order_items_for_api)
+    box_width = max(item['width'] for item in order_items_for_api)
+    raw_height_sum = sum(item['height'] * item['quantity'] for item in order_items_for_api)
+    box_height = max(int(raw_height_sum * CLOTHING_COMPRESSION_RATIO), MIN_PACKAGE_HEIGHT_CM)
+    items_total_weight = sum(item['weight'] * item['quantity'] for item in order_items_for_api)
+    box_weight = items_total_weight + PACKAGING_WEIGHT_GRAMS
+
+    sender_city = getattr(settings, 'APISHIP_SENDER_CITY', 'Санкт-Петербург')
+
+    client = ApiShipClient()
+    
+    # 🔥 Передаём реальные габариты в калькулятор
+    response_data = client.calculate_delivery(
+        service="cdek",
+        sender_city=sender_city,
+        receiver_city=city,
+        receiver_point_id=map_point_id,
+        items=[{
+            "length": box_length,
+            "width": box_width,
+            "height": box_height,
+            "weight": box_weight / 1000,  # переводим граммы в кг
+            "quantity": 1
+        }]
+    )
+    
+    if 'error' in response_data:
+        logger.error(f"❌ Ошибка расчёта СДЭК ApiShip: {response_data['error']}")
+        return HttpResponse(f"<p class='text-red-500 text-xs'>⚠️ {response_data['error']}</p>")
+
+    # Парсим тарифы из ответа
+    tariffs = []
+    for block in response_data.get('deliveryToPoint', []):
+        if block.get('providerKey') == 'cdek':
+            tariffs.extend(block.get('tariffs', []))
+
+    if not tariffs:
+        return HttpResponse(
+            "<p class='text-yellow-600 text-xs'>ℹ️ Доставка СДЭК в этот пункт недоступна. Выберите другой.</p>"
+        )
+
+    # 🔥 Сортируем тарифы по стоимости (от дешёвого к дорогому)
+    tariffs_sorted = sorted(tariffs, key=lambda t: float(t.get('deliveryCost') or float('inf')))
+
+    logger.info(f"✅ СДЭК расчёт: найдено {len(tariffs_sorted)} тарифов для ПВЗ {map_point_id}, габариты {box_length}×{box_width}×{box_height}см, вес {box_weight}г")
+
+    return render(request, 'orders/partials/cdek_delivery_cost.html', {
+        'tariffs': tariffs_sorted,
+        'map_point_id': map_point_id,
+        'point_name': point_name,
+        'point_address': point_address,
+        'box_dimensions': f"{box_length}×{box_width}×{box_height}см",
+        'box_weight': box_weight,
+        'provider_key': 'cdek',
+    })

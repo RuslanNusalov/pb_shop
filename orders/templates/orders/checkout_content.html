@@ -136,6 +136,7 @@
                             <div id="cdek-pvz-container" class="border border-gray-200 rounded-sm p-3 bg-gray-50 min-h-[100px]">
                                 <p class="text-gray-500 text-sm text-center py-4">Введите город, чтобы увидеть пункты СДЭК</p>
                             </div>
+                            <div id="cdek-delivery-cost-block"></div>
                         </div>
                     </div>
 
@@ -649,7 +650,6 @@
         // ==========================================
         // 5. ДЕЛЕГИРОВАНИЕ СОБЫТИЙ ДЛЯ СДЭК ПВЗ
         // ==========================================
-        // Слушаем изменения на уровне документа — работает даже для новых элементов
         document.addEventListener('change', function(e) {
             if (e.target && e.target.name === 'selected_cdek_pvz') {
                 const radio = e.target;
@@ -663,7 +663,7 @@
                 if (pointNameField) pointNameField.value = radio.dataset.name || '';
                 if (providerField) providerField.value = 'cdek';
                 
-                // Визуальное выделение выбранного
+                // Визуальное выделение
                 document.querySelectorAll('input[name="selected_cdek_pvz"]').forEach(r => {
                     const lbl = r.closest('label');
                     if (lbl) {
@@ -688,7 +688,52 @@
         });
 
         // ==========================================
-        // 6. ДЕЛЕГИРОВАНИЕ СОБЫТИЙ ДЛЯ OZON ПВЗ
+        // 7. ОБНОВЛЕНИЕ ИТОГА ПРИ ВЫБОРЕ ТАРИФА СДЭК
+        // ==========================================
+        document.addEventListener('change', function(e) {
+            if (e.target && e.target.name === 'selected_cdek_tariff') {
+                const radio = e.target;
+                const cost = parseFloat(radio.dataset.cost) || 0;
+                const tariffId = radio.value;
+                const tariffName = radio.dataset.name;
+                const days = radio.dataset.days;
+                
+                // Обновляем скрытые поля
+                const costInput = document.getElementById('cdek-delivery-cost');
+                const tariffIdInput = document.getElementById('cdek-tariff-id');
+                
+                if (costInput) costInput.value = cost;
+                if (tariffIdInput) tariffIdInput.value = tariffId;
+                
+                console.log(`💰 Выбран тариф СДЭК: ${tariffName} (${days} дн.), стоимость: ${cost}₽`);
+                
+                // Обновляем итог в правой колонке
+                if (typeof updateSummaryDelivery === 'function') {
+                    updateSummaryDelivery(cost, '₽' + cost.toFixed(0));
+                }
+            }
+        });
+
+        document.body.addEventListener('htmx:afterSwap', function(event) {
+            // Проверяем, что это блок стоимости СДЭК
+            if (event.detail.target && event.detail.target.id === 'cdek-delivery-cost-block') {
+                setTimeout(function() {
+                    const costInput = document.getElementById('cdek-delivery-cost');
+                    if (costInput) {
+                        const cost = parseFloat(costInput.value) || 0;
+                        console.log(`💰 СДЭК доставка (по умолчанию): ${cost}₽`);
+                        
+                        // Обновляем итог в правой колонке
+                        if (typeof updateSummaryDelivery === 'function') {
+                            updateSummaryDelivery(cost, '₽' + cost.toFixed(0));
+                        }
+                    }
+                }, 100);
+            }
+        });
+
+        // ==========================================
+        // 8. ДЕЛЕГИРОВАНИЕ СОБЫТИЙ ДЛЯ OZON ПВЗ
         // ==========================================
         document.addEventListener('change', function(e) {
             if (e.target && e.target.name === 'ozon_point_radio') {
