@@ -424,3 +424,100 @@ def send_order_to_delivery(order):
     else:
         logger.error(f"❌ Неизвестный провайдер: {provider}")
         return {'success': False, 'error': f'Неизвестный провайдер: {provider}', 'apiship_order_id': None}
+
+def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Петербург"):
+    """
+    Рассчитывает тарифы СДЭК на основе реальных габаритов корзины.
+    
+    Args:
+        cart: объект Cart с товарами
+        point_out_id: ID ПВЗ СДЭК
+        receiver_city: город получателя
+    
+    Returns:
+        dict: {'success': bool, 'tariffs': list, 'box_info': dict, 'error': str|None}
+    """
+    try:
+        cart_items = cart.items.select_related('product', 'product__category')
+        
+        if not cart_items.exists():
+            return {'success': False, 'tariffs': [], 'box_info': {}, 'error': 'Корзина пуста'}
+        
+        # Собираем габариты товаров
+        order_items_for_api = []
+        for item in cart_items:
+            product = item.product
+            qty = max(int(getattr(item, 'quantity', 1) or 1), 1)
+            
+            category = getattr(product, 'category', None)
+            category_slug = getattr(category, 'slug', '') if category else ''
+            dims = CATEGORY_DIMENSIONS.get(category_slug, DEFAULT_DIMENSIONS)
+            item_weight_g = max(int(dims['weight_kg'] * 1000), 1)
+            
+            order_items_for_api.append({
+                "length": int(dims['length_cm']),
+                "width": int(dims['width_cm']),
+                "height": int(dims['height_cm']),
+                "weight": item_weight_g,
+                "quantity": qty
+            })
+        
+        # Расчёт упаковки
+        box_length = max(item['length'] for item in order_items_for_api)
+        box_width = max(item['width'] for item in order_items_for_api)
+        raw_height_sum = sum(item['height'] * item['quantity'] for item in order_items_for_api)
+        box_height = max(int(raw_height_sum * CLOTHING_COMPRESSION_RATIO), MIN_PACKAGE_HEIGHT_CM)
+        items_total_weight = sum(item['weight'] * item['quantity'] for item in order_items_for_api)
+        box_weight = items_total_weight + PACKAGING_WEIGHT_GRAMS
+        
+        # Запрос тарифов
+        client = ApiShipClient()
+        available_tariffs = client.get_available_tariffs(
+            point_out_id=point_out_id,
+            weight=box_weight,
+            length=box_length,
+            width=box_width,
+            height=box_height,
+            receiver_city=receiver_city,
+            provider_key="cdek"
+        )
+        
+        if not available_tariffs:
+            return {
+                'success': False, 
+                'tariffs': [], 
+                'box_info': {}, 
+                'error': 'Нет доступных тарифов СДЭК для этого ПВЗ'
+            }
+        
+        # Сортировка по цене
+        tariffs_sorted = sorted(
+            available_tariffs, 
+            key=lambda t: float(t.get('deliveryCost') or float('inf'))
+        )
+        
+        box_info = {
+            'length': box_length,
+            'width': box_width,
+            'height': box_height,
+            'weight': box_weight,
+            'dimensions_str': f"{box_length}×{box_width}×{box_height}см"
+        }
+        
+        logger.info(
+            f"✅ СДЭК расчёт: ПВЗ {point_out_id}, "
+            f"габариты {box_info['dimensions_str']}, "
+            f"вес {box_weight}г, "
+            f"найдено тарифов: {len(tariffs_sorted)}"
+        )
+        
+        return {
+            'success': True, 
+            'tariffs': tariffs_sorted, 
+            'box_info': box_info, 
+            'error': None
+        }
+        
+    except Exception as e:
+        logger.exception(f"💥 Ошибка расчёта тарифов СДЭК: {e}")
+        return {'success': False, 'tariffs': [], 'box_info': {}, 'error': str(e)}

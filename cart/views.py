@@ -1,9 +1,10 @@
 import json
 
+from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, render
 from django.template.response import TemplateResponse
 from django.views.generic import View
 
@@ -21,13 +22,23 @@ class CartMixin:
         if not request.session.session_key:
             request.session.create()
 
-        cart, created = Cart.objects.get_or_create(
-            session_key=request.session.session_key
-        )
+        # 🔥 Если пользователь авторизован — ищем корзину по user
+        if request.user.is_authenticated:
+            cart, created = Cart.objects.get_or_create(
+                user=request.user,
+                defaults={'session_key': request.session.session_key}
+            )
+            if not cart.user:
+                cart.user = request.user
+                cart.save(update_fields=['user'])
+        else:
+            cart, created = Cart.objects.get_or_create(
+                session_key=request.session.session_key
+            )
 
         request.session['cart_id'] = cart.id
         request.session.modified = True
-        request.cart = cart  # Кэшируем на текущий запрос
+        request.cart = cart
         return cart
     
     def render_cart_modal(self, request, cart):
@@ -41,7 +52,6 @@ class CartMixin:
         return TemplateResponse(request, 'cart/cart_modal.html', context)
     
     def _htmx_error(self, request, message):
-        """Единый формат ошибки для HTMX (статус 200 + триггер уведомления)"""
         response = HttpResponse(status=200)
         response['HX-Trigger'] = json.dumps({
             "showToast": {"message": message, "type": "error"}
@@ -51,8 +61,24 @@ class CartMixin:
 
 class CartModalView(CartMixin, View):
     http_method_names = ['get']
+    
     def get(self, request):
         cart = self.get_cart(request)
+        
+        # 🔥 Восстановление корзины из неоплаченного заказа
+        if not cart.items.exists() and request.user.is_authenticated:
+            from orders.models import Order
+            
+            pending_order = Order.objects.filter(
+                user=request.user,
+                status='pending',
+                expires_at__gt=timezone.now()
+            ).order_by('-created_at').first()
+            
+            if pending_order:
+                cart.restore_from_order(pending_order)
+                messages.info(request, f'Восстановлена корзина из неоплаченного заказа #{pending_order.pk}')
+        
         return self.render_cart_modal(request, cart)
 
 

@@ -96,6 +96,15 @@ def robokassa_result(request):
     # 4. Обновление статуса заказа
     order.status = 'paid'
     order.save(update_fields=['status'])
+    if order.cart:
+        try:
+            order.cart.items.all().delete()
+            order.cart.promo_code = None
+            order.cart.promo_discount = Decimal('0.00')
+            order.cart.save(update_fields=['promo_code', 'promo_discount'])
+            logger.info(f"🗑️ Корзина очищена после оплаты заказа #{order.pk}")
+        except Exception as e:
+            logger.error(f"⚠️ Ошибка очистки корзины после оплаты #{order.pk}: {e}")
     
     # 5. Создание/обновление записи Payment
     payment, _ = Payment.objects.get_or_create(

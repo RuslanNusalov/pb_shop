@@ -244,10 +244,10 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
                     )
 
                 # 7. Очистка корзины
-                cart.items.all().delete()
-                cart.promo_code = None
-                cart.promo_discount = Decimal('0.00')
-                cart.save(update_fields=['promo_code', 'promo_discount'])
+                # cart.items.all().delete()
+                # cart.promo_code = None
+                # cart.promo_discount = Decimal('0.00')
+                # cart.save(update_fields=['promo_code', 'promo_discount'])
 
         except ValidationError as e:
             logger.error(f"Validation error during checkout: {e}")
@@ -500,99 +500,47 @@ def cdek_pvz_list(request):
 def cdek_delivery_checkout(request):
     """Рассчитывает стоимость доставки СДЭК с реальными габаритами из корзины."""
     map_point_id = request.GET.get('map_point_id', '')
-    city = request.GET.get('ozon_city', 'Москва')
+    city = request.GET.get('ozon_city', 'Санкт-Петербург')
     point_name = request.GET.get('point_name') or f"ПВЗ СДЭК №{map_point_id}"
     point_address = request.GET.get('point_address') or ''
     
     if not map_point_id:
         return HttpResponse("<p class='text-red-500 text-xs'>Выберите пункт выдачи СДЭК.</p>")
+    
+    try:
+        point_id_int = int(map_point_id)
+    except (ValueError, TypeError):
+        return HttpResponse("<p class='text-red-500 text-xs'>Некорректный ID ПВЗ.</p>")
+    
 
-    # 🔥 Получаем корзину пользователя
     from cart.models import Cart
     cart = Cart.objects.filter(user=request.user).first()
     
     if not cart or not cart.items.exists():
-        return HttpResponse("<p class='text-red-500 text-xs'>Корзина пуста</p>")
-
-    # 🔥 Собираем реальные габариты товаров
-    cart_items = cart.items.select_related('product', 'product__category', 'product_size__size')
+        return HttpResponse("<p class='text-gray-500 text-xs'>Добавьте товары в корзину для расчёта доставки</p>")
     
-    order_items_for_api = []
-    for item in cart_items:
-        product = item.product
-        qty = max(int(getattr(item, 'quantity', 1) or 1), 1)
-        
-        # Определяем габариты по категории
-        category = getattr(product, 'category', None)
-        category_slug = getattr(category, 'slug', '') if category else ''
-        dims = CATEGORY_DIMENSIONS.get(category_slug, DEFAULT_DIMENSIONS)
-        
-        item_weight_g = max(int(dims['weight_kg'] * 1000), 1)
-        
-        order_items_for_api.append({
-            "length": int(dims['length_cm']),
-            "width": int(dims['width_cm']),
-            "height": int(dims['height_cm']),
-            "weight": item_weight_g,
-            "quantity": qty
-        })
-    
-    if not order_items_for_api:
-        return HttpResponse("<p class='text-red-500 text-xs'>Ошибка: нет товаров в корзине</p>")
-
-    # 🔥 Рассчитываем габариты упаковки (как в send_order_to_cdek)
-    box_length = max(item['length'] for item in order_items_for_api)
-    box_width = max(item['width'] for item in order_items_for_api)
-    raw_height_sum = sum(item['height'] * item['quantity'] for item in order_items_for_api)
-    box_height = max(int(raw_height_sum * CLOTHING_COMPRESSION_RATIO), MIN_PACKAGE_HEIGHT_CM)
-    items_total_weight = sum(item['weight'] * item['quantity'] for item in order_items_for_api)
-    box_weight = items_total_weight + PACKAGING_WEIGHT_GRAMS
-
-    sender_city = getattr(settings, 'APISHIP_SENDER_CITY', 'Санкт-Петербург')
-
-    client = ApiShipClient()
-    
-    # 🔥 Передаём реальные габариты в калькулятор
-    response_data = client.calculate_delivery(
-        service="cdek",
-        sender_city=sender_city,
-        receiver_city=city,
-        receiver_point_id=map_point_id,
-        items=[{
-            "length": box_length,
-            "width": box_width,
-            "height": box_height,
-            "weight": box_weight / 1000,  # переводим граммы в кг
-            "quantity": 1
-        }]
+    # 🔥 Используем сервисную функцию
+    from orders.services import calculate_cdek_tariffs
+    result = calculate_cdek_tariffs(
+        cart=cart,
+        point_out_id=point_id_int,
+        receiver_city=city
     )
     
-    if 'error' in response_data:
-        logger.error(f"❌ Ошибка расчёта СДЭК ApiShip: {response_data['error']}")
-        return HttpResponse(f"<p class='text-red-500 text-xs'>⚠️ {response_data['error']}</p>")
-
-    # Парсим тарифы из ответа
-    tariffs = []
-    for block in response_data.get('deliveryToPoint', []):
-        if block.get('providerKey') == 'cdek':
-            tariffs.extend(block.get('tariffs', []))
-
-    if not tariffs:
-        return HttpResponse(
-            "<p class='text-yellow-600 text-xs'>ℹ️ Доставка СДЭК в этот пункт недоступна. Выберите другой.</p>"
-        )
-
-    # 🔥 Сортируем тарифы по стоимости (от дешёвого к дорогому)
-    tariffs_sorted = sorted(tariffs, key=lambda t: float(t.get('deliveryCost') or float('inf')))
-
-    logger.info(f"✅ СДЭК расчёт: найдено {len(tariffs_sorted)} тарифов для ПВЗ {map_point_id}, габариты {box_length}×{box_width}×{box_height}см, вес {box_weight}г")
-
+    if not result['success']:
+        return HttpResponse(f"<p class='text-yellow-600 text-xs'>ℹ️ {result['error']}</p>")
+    
+    tariffs = result['tariffs']
+    box_info = result['box_info']
+    
+    logger.info(f"✅ СДЭК: возвращаем {len(tariffs)} тарифов для клиента")
+    
     return render(request, 'orders/partials/cdek_delivery_cost.html', {
-        'tariffs': tariffs_sorted,
+        'tariffs': tariffs,
         'map_point_id': map_point_id,
         'point_name': point_name,
         'point_address': point_address,
-        'box_dimensions': f"{box_length}×{box_width}×{box_height}см",
-        'box_weight': box_weight,
+        'box_dimensions': box_info['dimensions_str'],
+        'box_weight': box_info['weight'],
         'provider_key': 'cdek',
     })

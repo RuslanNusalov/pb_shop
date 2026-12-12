@@ -1,10 +1,12 @@
-from django.db import models, transaction
-from django.utils import timezone
-from django.core.exceptions import ValidationError
-from django.db.models import Sum, F, UniqueConstraint
 from decimal import Decimal
 
-# 1. PromoCode вынесен наверх для чистоты ссылок
+from django.conf import settings  # 🔥 ДОБАВЛЕНО
+from django.core.exceptions import ValidationError
+from django.db import models, transaction
+from django.db.models import F, Sum, UniqueConstraint
+from django.utils import timezone
+
+
 class PromoCode(models.Model):
     code = models.CharField(max_length=50, unique=True, db_index=True)
     discount_type = models.CharField(
@@ -21,11 +23,9 @@ class PromoCode(models.Model):
     is_active = models.BooleanField(default=True)
 
     def clean(self):
-        # 1. Проверяем, что даты указаны
         if self.valid_from is None or self.valid_to is None:
             raise ValidationError("Укажите даты начала и окончания действия промокода")
         
-        # 2. Сравниваем только если обе даты присутствуют
         if self.valid_from > self.valid_to:
             raise ValidationError("Дата окончания не может быть раньше даты начала")
             
@@ -35,7 +35,7 @@ class PromoCode(models.Model):
             raise ValidationError("Сумма скидки должна быть больше 0")
 
     def save(self, *args, **kwargs):
-        self.full_clean()  # ✅ Гарантирует валидацию при любом сохранении
+        self.full_clean()
         super().save(*args, **kwargs)
 
     def is_valid(self):
@@ -54,7 +54,6 @@ class PromoCode(models.Model):
 
 
 class CartItem(models.Model):
-    # ✅ Строковая ссылка избегает проблем порядка объявления классов
     cart = models.ForeignKey('Cart', related_name='items', on_delete=models.CASCADE)
     product = models.ForeignKey('main.Product', on_delete=models.CASCADE)
     product_size = models.ForeignKey('main.ProductSize', on_delete=models.CASCADE)
@@ -62,7 +61,6 @@ class CartItem(models.Model):
     added_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        # ✅ Современный синтаксис Django 4.2+
         constraints = [
             UniqueConstraint(fields=['cart', 'product', 'product_size'], name='unique_cart_item')
         ]
@@ -74,12 +72,19 @@ class CartItem(models.Model):
 
     @property
     def total_price(self):
-        # ✅ Если price в Product уже Decimal, str() не нужен
         return self.product.price * self.quantity
 
 
 class Cart(models.Model):
-    session_key = models.CharField(max_length=40, unique=True)
+    # 🔥 ИСПРАВЛЕНО: убрано вложенное объявление класса
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,  # 🔥 Теперь settings импортирован
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='carts'
+    )
+    session_key = models.CharField(max_length=40, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     promo_code = models.ForeignKey(PromoCode, on_delete=models.SET_NULL, null=True, blank=True)
@@ -90,22 +95,20 @@ class Cart(models.Model):
         verbose_name_plural = "Корзины"
 
     def __str__(self):
-        return f"Cart {self.session_key}"
+        user_str = self.user.email if self.user else 'anon'
+        return f"Cart {user_str} ({self.session_key})"
 
     @property
     def subtotal(self):
-        # ✅ Один SQL-запрос вместо N+1
         result = self.items.aggregate(total=Sum(F('product__price') * F('quantity')))['total']
         return result or Decimal('0')
 
     @property
     def total(self):
-        # ✅ Безопасное сравнение Decimal
         return max(Decimal('0'), self.subtotal - self.promo_discount)
     
     @property
     def total_items(self):
-        """Возвращает общее количество единиц товара в корзине"""
         return self.items.aggregate(total=Sum('quantity'))['total'] or 0
 
     def add_product(self, product, product_size, quantity=1):
@@ -141,11 +144,9 @@ class Cart(models.Model):
         self.items.all().delete()
 
     def apply_promo(self, promo_code):
-        # ✅ Защита от повторного применения
         if self.promo_code:
             raise ValidationError("Промокод уже применён")
             
-        # ✅ Атомарная блокировка для защиты от race condition
         with transaction.atomic():
             promo_code = PromoCode.objects.select_for_update().get(pk=promo_code.pk)
             
@@ -159,7 +160,6 @@ class Cart(models.Model):
             else:
                 discount = min(promo_code.discount_value, self.subtotal)
 
-            # ✅ Надёжное округление до копеек
             self.promo_discount = discount.quantize(Decimal('0.01'))
             self.promo_code = promo_code
             self.save(update_fields=['promo_discount', 'promo_code'])
@@ -169,4 +169,24 @@ class Cart(models.Model):
         self.promo_code = None
         self.save(update_fields=['promo_discount', 'promo_code'])
 
+    def restore_from_order(self, order):
+        """Восстанавливает содержимое корзины из неоплаченного заказа."""
+        from orders.models import OrderItem
         
+        # Очищаем текущую корзину
+        self.items.all().delete()
+        
+        # Восстанавливаем товары из заказа
+        for order_item in OrderItem.objects.filter(order=order):
+            self.items.create(
+                product=order_item.product,
+                product_size=order_item.product_size,
+                quantity=order_item.quantity,
+            )
+        
+        # Восстанавливаем промокод
+        self.promo_code = order.promo_code
+        self.promo_discount = order.promo_discount
+        self.save(update_fields=['promo_code', 'promo_discount'])
+        
+        return self
