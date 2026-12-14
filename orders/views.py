@@ -1,7 +1,6 @@
 
 import logging
 import re
-from datetime import timezone
 from decimal import Decimal
 
 from django.conf import settings
@@ -20,6 +19,7 @@ from django.shortcuts import (  # ✅ ДОБАВЛЕНО get_object_or_404
 )
 from django.template.response import TemplateResponse
 from django.urls import reverse_lazy  # ✅ ДОБАВЛЕНО reverse_lazy
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_GET
 from django.views.generic import DetailView, View
