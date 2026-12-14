@@ -201,10 +201,30 @@ def send_order_to_apiship(order):
         if apiship_result.get("success"):
             apiship_order_id = str(apiship_result["data"]["orderId"])
             order.apiship_order_id = apiship_order_id
-            order.ozon_tariff_id = tariff_id  # 🔥 Сохраняем tariff_id
-            order.save(update_fields=['apiship_order_id', 'ozon_tariff_id'])  # 🔥 Обновляем список полей
-            logger.info(f"✅ Заказ #{order.pk} успешно передан в ApiShip, ID: {apiship_order_id}")
-            return {'success': True, 'apiship_order_id': apiship_order_id, 'error': None}
+            order.ozon_tariff_id = tariff_id
+            
+            # 🔥 ОПРЕДЕЛЯЕМ СХЕМУ ИЗ ОТВЕТА APISHIP/OZON
+            delivery_schema = extract_delivery_schema(apiship_result)
+            if delivery_schema:
+                order.delivery_schema = delivery_schema
+                logger.info(f"🎯 Ozon выбрал схему: {delivery_schema} для заказа #{order.pk}")
+            
+            order.save(update_fields=['apiship_order_id', 'ozon_tariff_id', 'delivery_schema'])
+            
+            # 🔥 ЛОГИРУЕМ ДЕЙСТВИЯ В ЗАВИСИМОСТИ ОТ СХЕМЫ
+            if delivery_schema == 'FBO':
+                logger.info(f"✅ Заказ #{order.pk}: FBO — Ozon доставит сам со своего склада. Везти в пункт приёма НЕ нужно.")
+            elif delivery_schema == 'FBS':
+                logger.info(f"✅ Заказ #{order.pk}: FBS — Нужно везти товар в пункт приёма Ozon.")
+            else:
+                logger.warning(f"⚠️ Заказ #{order.pk}: схема не определена, проверьте вручную")
+            
+            return {
+                'success': True, 
+                'apiship_order_id': apiship_order_id, 
+                'error': None,
+                'delivery_schema': delivery_schema
+            }
         else:
             error_msg = apiship_result.get('error')
             error_details = apiship_result.get('details')
@@ -324,8 +344,6 @@ def send_order_to_cdek(order):
         if not tariff_id:
             return {'success': False, 'error': 'Ошибка структуры тарифа СДЭК', 'apiship_order_id': None}
         
-        logger.info(f"💰 СДЭК: тариф ID={tariff_id} ({tariff_name}) для ПВЗ {point_id_int}")
-        
         # 4. Формируем payload для СДЭК
         apiship_payload = {
             "order": {
@@ -398,32 +416,34 @@ def send_order_to_cdek(order):
 
 def send_order_to_delivery(order):
     """
-    Универсальный диспетчер: определяет службу доставки и вызывает нужную функцию.
+    Универсальный диспетчер: определяет провайдера и схему.
+    Для Ozon всегда отправляем через ApiShip — Ozon сам выберет FBO/FBS.
     """
     provider = getattr(order, 'delivery_provider', None)
     
     if not provider:
-        # Автоопределение по наличию ID
         if getattr(order, 'ozon_point_id', None):
             provider = 'ozon'
         elif getattr(order, 'cdek_point_id', None):
             provider = 'cdek'
         else:
-            logger.info(f"ℹ️ Заказ #{order.pk}: служба доставки не определена (возможно, самовывоз)")
+            logger.info(f"ℹ️ Заказ #{order.pk}: служба доставки не определена")
             return {'success': True, 'apiship_order_id': None, 'error': None, 'skipped': True}
     
     logger.info(f"🚚 Заказ #{order.pk}: провайдер '{provider}'")
     
+    # 🔥 Для Ozon ВСЕГДА отправляем через ApiShip — Ozon сам решит FBO/FBS
     if provider == 'ozon':
         return send_order_to_apiship(order)
     elif provider == 'cdek':
         return send_order_to_cdek(order)
     elif provider == 'pickup':
-        logger.info(f"ℹ️ Заказ #{order.pk}: самовывоз, отправка в СД не требуется")
+        logger.info(f"ℹ️ Заказ #{order.pk}: самовывоз")
         return {'success': True, 'apiship_order_id': None, 'error': None, 'skipped': True}
     else:
         logger.error(f"❌ Неизвестный провайдер: {provider}")
         return {'success': False, 'error': f'Неизвестный провайдер: {provider}', 'apiship_order_id': None}
+
 
 def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Петербург"):
     """
@@ -521,3 +541,39 @@ def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Пет�
     except Exception as e:
         logger.exception(f"💥 Ошибка расчёта тарифов СДЭК: {e}")
         return {'success': False, 'tariffs': [], 'box_info': {}, 'error': str(e)}
+
+
+def extract_delivery_schema(apiship_result):
+    """
+    Извлекает схему доставки (FBO/FBS) из ответа ApiShip/Ozon.
+    Ozon сам решает схему на основе наличия товара.
+    """
+    try:
+        data = apiship_result.get('data', {})
+        
+        # Вариант 1: прямое поле в ответе ApiShip
+        schema = data.get('deliverySchema') or data.get('delivery_schema')
+        if schema:
+            return schema.upper()
+        
+        # Вариант 2: вложенная структура (Ozon Seller API)
+        splits = data.get('splits', [])
+        if splits and isinstance(splits, list):
+            first_split = splits[0]
+            schema = first_split.get('delivery_schema') or first_split.get('deliverySchema')
+            if schema:
+                return schema.upper()
+        
+        # Вариант 3: в массиве splits (как в вашем ответе)
+        if isinstance(data, list):
+            for item in data:
+                if isinstance(item, dict):
+                    schema = item.get('delivery_schema') or item.get('deliverySchema')
+                    if schema:
+                        return schema.upper()
+        
+        return None
+        
+    except Exception as e:
+        logger.error(f"⚠️ Ошибка извлечения схемы доставки: {e}")
+        return None

@@ -36,6 +36,19 @@ class Order(models.Model):
         (DELIVERY_CDEK, 'СДЭК'),
         (DELIVERY_PICKUP, 'Самовывоз'),
     ]
+    DELIVERY_FBO = 'FBO'
+    DELIVERY_FBS = 'FBS'
+    DELIVERY_SCHEMA_CHOICES = [
+        (DELIVERY_FBO, 'FBO (Ozon доставляет сам)'),
+        (DELIVERY_FBS, 'FBS (Продавец отправляет)'),
+    ]
+    delivery_schema = models.CharField(
+        max_length=10,
+        choices=DELIVERY_SCHEMA_CHOICES,
+        blank=True,
+        null=True,
+        verbose_name="Схема доставки Ozon"
+    )
 
     # ==========================================================
     # 👤 ПОЛЬЗОВАТЕЛЬ
