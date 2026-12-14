@@ -143,11 +143,13 @@ def send_order_to_apiship(order):
             "order": {
                 "clientNumber": str(order.pk),
                 "providerKey": "ozonlog",
-                "pickupType": 2,
+                "pickupType": 1,
                 "deliveryType": 2,
                 "tariffId": int(tariff_id),
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
+                "schemaCode": "MIX",
+                "warehouseId": getattr(settings, 'OZON_WAREHOUSE_ID', 1020005036570360)
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
@@ -228,6 +230,15 @@ def send_order_to_apiship(order):
         else:
             error_msg = apiship_result.get('error')
             error_details = apiship_result.get('details')
+            
+            # 🔥 Специальная обработка ошибки "Не удалось получить подходящее предложение по тарифу"
+            if error_msg and 'тариф' in str(error_msg).lower():
+                logger.warning(
+                    f"⚠️ ApiShip не смог создать FBS-заказ для #{order.pk}.\n"
+                    f"   Возможно, товар на складе Ozon (FBO).\n"
+                    f"   Попробуйте пересоздать заказ с warehouseId из Ozon Seller API."
+                )
+            
             logger.error(
                 f"❌ ApiShip ошибка для заказа #{order.pk}:\n"
                 f"  ПВЗ: {point_id_int}\n"
@@ -546,31 +557,43 @@ def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Пет�
 def extract_delivery_schema(apiship_result):
     """
     Извлекает схему доставки (FBO/FBS) из ответа ApiShip/Ozon.
-    Ozon сам решает схему на основе наличия товара.
+    Работает со schemaCode: "MIX".
     """
     try:
         data = apiship_result.get('data', {})
+        if not isinstance(data, dict):
+            return None
         
-        # Вариант 1: прямое поле в ответе ApiShip
+        # Вариант 1: прямое поле в ответе
         schema = data.get('deliverySchema') or data.get('delivery_schema')
         if schema:
-            return schema.upper()
+            return str(schema).upper()
         
-        # Вариант 2: вложенная структура (Ozon Seller API)
+        # Вариант 2: в splits (Ozon Seller API формат)
         splits = data.get('splits', [])
         if splits and isinstance(splits, list):
-            first_split = splits[0]
-            schema = first_split.get('delivery_schema') or first_split.get('deliverySchema')
-            if schema:
-                return schema.upper()
-        
-        # Вариант 3: в массиве splits (как в вашем ответе)
-        if isinstance(data, list):
-            for item in data:
-                if isinstance(item, dict):
-                    schema = item.get('delivery_schema') or item.get('deliverySchema')
+            for split in splits:
+                if isinstance(split, dict):
+                    schema = (
+                        split.get('delivery_schema') 
+                        or split.get('deliverySchema')
+                        or split.get('schemaCode')
+                    )
                     if schema:
-                        return schema.upper()
+                        return str(schema).upper()
+        
+        # Вариант 3: вложенная структура Ozon
+        ozon_data = data.get('ozon', {}) or data.get('providerData', {})
+        if isinstance(ozon_data, dict):
+            schema = ozon_data.get('delivery_schema') or ozon_data.get('deliverySchema')
+            if schema:
+                return str(schema).upper()
+        
+        # Вариант 4: в items/splits напрямую
+        for key in ('delivery_schema', 'deliverySchema', 'schema'):
+            schema = data.get(key)
+            if schema:
+                return str(schema).upper()
         
         return None
         
