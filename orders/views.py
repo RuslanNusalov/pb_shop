@@ -1,7 +1,7 @@
 
-from datetime import timezone
 import logging
 import re
+from datetime import timezone
 from decimal import Decimal
 
 from django.conf import settings
@@ -24,7 +24,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_GET
 from django.views.generic import DetailView, View
 
-from cart.models import PromoCode
+from cart.models import Cart, PromoCode
 from cart.views import CartMixin
 from main.dimensions_config import (
     CATEGORY_DIMENSIONS,
@@ -539,12 +539,24 @@ def cdek_delivery_checkout(request):
     except (ValueError, TypeError):
         return HttpResponse("<p class='text-red-500 text-xs'>Некорректный ID ПВЗ.</p>")
     
-
-    from cart.models import Cart
-    cart = Cart.objects.filter(user=request.user).first()
+    # 🔥 ПРАВИЛЬНОЕ ПОЛУЧЕНИЕ КОРЗИНЫ (session_key ИЛИ user)
+    cart = None
+    if request.user.is_authenticated:
+        cart = Cart.objects.filter(user=request.user).first()
     
-    if not cart or not cart.items.exists():
-        return HttpResponse("<p class='text-gray-500 text-xs'>Добавьте товары в корзину для расчёта доставки</p>")
+    if not cart and request.session.session_key:
+        cart = Cart.objects.filter(session_key=request.session.session_key).first()
+    
+    if not cart:
+        # Создаём временную корзину для расчёта
+        cart, _ = Cart.objects.get_or_create(
+            session_key=request.session.session_key or f'temp_{request.user.id}'
+        )
+    
+    if not cart.items.exists():
+        return HttpResponse(
+            "<p class='text-gray-500 text-xs'>Добавьте товары в корзину для расчёта доставки</p>"
+        )
     
     # 🔥 Используем сервисную функцию
     from orders.services import calculate_cdek_tariffs
@@ -555,7 +567,10 @@ def cdek_delivery_checkout(request):
     )
     
     if not result['success']:
-        return HttpResponse(f"<p class='text-yellow-600 text-xs'>ℹ️ {result['error']}</p>")
+        logger.warning(f"⚠️ СДЭК расчёт не удался: {result['error']}")
+        return HttpResponse(
+            f"<p class='text-yellow-600 text-xs'>ℹ️ {result['error']}</p>"
+        )
     
     tariffs = result['tariffs']
     box_info = result['box_info']
