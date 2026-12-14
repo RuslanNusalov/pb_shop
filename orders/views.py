@@ -1,4 +1,5 @@
 
+from datetime import timezone
 import logging
 import re
 from decimal import Decimal
@@ -46,7 +47,7 @@ PVZ_PAGE_SIZE = 30
 #OZON_TEST_SKU = getattr(settings, 'OZON_TEST_SKU', '')
 
 
-@method_decorator(login_required(login_url=reverse_lazy('users:login')), name='dispatch') # ✅ Используем reverse_lazy
+@method_decorator(login_required(login_url=reverse_lazy('users:login')), name='dispatch')
 class CheckoutView(WishlistContextMixin, CartMixin, View):
     def _checkout_context(self, form, cart, error_message=None):
         return {
@@ -58,6 +59,14 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
             'error_message': error_message,
             'dadata_api_key': settings.DADATA_API_KEY,
         }
+
+    @staticmethod
+    def _safe_int(value):
+        """Безопасное преобразование в int"""
+        try:
+            return int(value) if value else 0
+        except (ValueError, TypeError):
+            return 0
 
     def get(self, request):
         cart = self.get_cart(request)
@@ -76,7 +85,6 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
         return render(request, 'orders/checkout.html', context)
 
     def post(self, request):
-
         cart = self.get_cart(request)
 
         total_items = cart.items.aggregate(total=Sum('quantity'))['total'] or 0
@@ -93,7 +101,6 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
         delivery_method = form_data.get('delivery_method', 'ozon')
 
         if delivery_method in ['ozon', 'pickup']:
-            # А. Телефон и адрес: для Ozon берем из специальных полей
             if delivery_method == 'ozon':
                 from orders.apiship_client import normalize_phone_for_ozon
                 raw_phone = form_data.get('ozon_phone', '')
@@ -102,34 +109,27 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
                 form_data['city'] = form_data.get('ozon_city', 'Не указан')
             else:  # pickup
                 form_data['address'] = "Самовывоз из магазина"
-                form_data['city'] = "Санкт-Петербург"  # Замените на ваш город, если нужно
+                form_data['city'] = "Санкт-Петербург"
 
-            # Б. Имя и Фамилия: подставляем данные пользователя или заглушку
             if not form_data.get('first_name'):
                 form_data['first_name'] = request.user.first_name if request.user.is_authenticated else "Покупатель"
             if not form_data.get('last_name'):
                 form_data['last_name'] = request.user.last_name if request.user.is_authenticated else "Интернет-магазин"
             
-            # В. Остальные обязательные поля адреса заполняем безопасными значениями
             form_data['region'] = form_data.get('region') or "Не указан"
             form_data['postal_code'] = form_data.get('postal_code') or "000000"
-        # ==========================================
 
         elif delivery_method == 'cdek':
-            # Для СДЭК берём телефон из общего поля (оно уже в form_data)
-            # Адрес подставляем из названия ПВЗ
             if not form_data.get('address'):
                 form_data['address'] = f"ПВЗ СДЭК: {form_data.get('cdek_point_name', 'Не указан')}"
             if not form_data.get('city'):
                 form_data['city'] = form_data.get('cdek_city', 'Не указан')
             
-            # Имя и Фамилия: подставляем данные пользователя или заглушку
             if not form_data.get('first_name'):
                 form_data['first_name'] = request.user.first_name if request.user.is_authenticated else "Покупатель"
             if not form_data.get('last_name'):
                 form_data['last_name'] = request.user.last_name if request.user.is_authenticated else "Интернет-магазин"
             
-            # Остальные обязательные поля адреса
             form_data['region'] = form_data.get('region') or "Не указан"
             form_data['postal_code'] = form_data.get('postal_code') or "000000"
 
@@ -147,6 +147,35 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
         cart_items = list(cart.items.select_related('product', 'product_size'))
 
         try:
+            # 🔥 АВТООТМЕНА ПРЕДЫДУЩИХ PENDING-ЗАКАЗОВ ЭТОГО ПОЛЬЗОВАТЕЛЯ
+            from orders.models import Order, OrderItem
+            
+            old_pending_orders = Order.objects.filter(
+                user=request.user,
+                status='pending',
+                expires_at__gt=timezone.now()
+            )
+            
+            for old_order in old_pending_orders:
+                for old_item in old_order.items.select_related('product_size'):
+                    ProductSize.objects.filter(pk=old_item.product_size_id).update(
+                        stock=F('stock') + old_item.quantity
+                    )
+                
+                if old_order.promo_code_id:
+                    PromoCode.objects.filter(pk=old_order.promo_code_id).update(
+                        usage_count=F('usage_count') - 1
+                    )
+                
+                old_order.status = 'cancelled'
+                old_order.special_instructions = (
+                    (old_order.special_instructions or '') + 
+                    "\n[Автоматически отменён при создании нового заказа]"
+                ).strip()
+                old_order.save(update_fields=['status', 'special_instructions'])
+                
+                logger.info(f"♻️ Заказ #{old_order.pk} отменён автоматически, остатки возвращены")
+                
             with transaction.atomic():
                 # 1. Проверка остатков
                 for item in cart_items:
@@ -162,13 +191,13 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
                 discount = cart.promo_discount
                 total = subtotal - discount
                 
-                # БЕЗОПАСНОЕ получение стоимости доставки (превращаем в Decimal)
                 if delivery_method == 'ozon':
                     raw_delivery_cost = form_data.get('ozon_delivery_cost', 0)
                 elif delivery_method == 'cdek':
                     raw_delivery_cost = form_data.get('cdek_delivery_cost', 0)
                 else:
                     raw_delivery_cost = 0
+                    
                 try:
                     delivery_cost = Decimal(str(raw_delivery_cost).replace(',', '.'))
                 except (ValueError, TypeError):
@@ -188,7 +217,7 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
                 user_instructions = form.cleaned_data.get('special_instructions', '').strip()
                 final_instructions = f"{delivery_comment}\n{user_instructions}".strip() if delivery_comment else user_instructions
 
-                # 4. Создание заказа (ТОЛЬКО проверенные поля модели)
+                # 4. Создание заказа
                 order = Order.objects.create(
                     user=request.user,
                     cart=cart,
@@ -212,17 +241,10 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
                     cdek_point_id=form_data.get('cdek_point_id', ''),
                     cdek_point_name=form_data.get('cdek_point_name', ''),
                     delivery_provider=form_data.get('delivery_provider', ''),
-                    delivery_cost=Decimal(str(raw_delivery_cost).replace(',', '.')),
-                    cdek_tariff_id=int(form_data.get('cdek_tariff_id', 0)) if delivery_method == 'cdek' else None,
+                    delivery_cost=delivery_cost,  # ✅ Используем уже преобразованное значение
+                    ozon_tariff_id=self._safe_int(form_data.get('ozon_tariff_id')) if delivery_method == 'ozon' else None,  # ✅ Добавлено в create
+                    cdek_tariff_id=self._safe_int(form_data.get('cdek_tariff_id')) if delivery_method == 'cdek' else None,  # ✅ Безопасное преобразование
                 )
-                # 🔥 ДОБАВЛЕНО: Сохраняем tariff_id для ApiShip
-                if delivery_method == 'ozon':
-                    raw_tariff_id = form_data.get('ozon_tariff_id', '')
-                    try:
-                        order.ozon_tariff_id = int(raw_tariff_id)
-                        order.save(update_fields=['ozon_tariff_id'])
-                    except (ValueError, TypeError):
-                        print(f"⚠️ Не удалось сохранить tariff_id: {raw_tariff_id}")
 
                 # 5. Создание товаров заказа и списание остатков
                 for item in cart_items:
@@ -243,12 +265,6 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
                         usage_count=F('usage_count') + 1
                     )
 
-                # 7. Очистка корзины
-                # cart.items.all().delete()
-                # cart.promo_code = None
-                # cart.promo_discount = Decimal('0.00')
-                # cart.save(update_fields=['promo_code', 'promo_discount'])
-
         except ValidationError as e:
             logger.error(f"Validation error during checkout: {e}")
             context = self._checkout_context(form, cart, error_message=str(e))
@@ -257,8 +273,6 @@ class CheckoutView(WishlistContextMixin, CartMixin, View):
             return render(request, 'orders/checkout.html', context)
             
         except Exception as e:
-            # Перехватывает ЛЮБУЮ неожиданную ошибку (например, ошибку базы данных), 
-            # логирует полный traceback и не дает сайту упасть с 500-й ошибкой.
             logger.exception(f"Unexpected error during checkout: {e}")
             context = self._checkout_context(
                 form, cart, 
