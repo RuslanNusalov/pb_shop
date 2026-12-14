@@ -573,70 +573,78 @@ def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Пет�
 def extract_delivery_schema(apiship_result):
     """
     Извлекает схему доставки (FBO/FBS) из ответа ApiShip/Ozon.
-    С детальным логированием для диагностики.
+    Рекурсивно ищет поле delivery_schema/deliverySchema в любой глубине структуры.
     """
     try:
-        logger.info(f"🔍 Извлекаем схему доставки из ответа ApiShip")
-        logger.info(f"🔍 Ключи ответа: {list(apiship_result.keys()) if isinstance(apiship_result, dict) else 'не dict'}")
+        logger.info(f"🔍 Начинаем рекурсивный поиск схемы доставки...")
         
-        data = apiship_result.get('data', {})
-        logger.info(f"🔍 Тип data: {type(data)}, ключи: {list(data.keys()) if isinstance(data, dict) else 'не dict'}")
+        # Ключи, в которых может быть схема
+        schema_keys = ['delivery_schema', 'deliverySchema', 'schema', 'schemaCode', 'schema_code']
         
-        # Логируем весь ответ для диагностики (первые 1000 символов)
-        import json
-        logger.info(f"🔍 Полный ответ (первые 1000 символов): {json.dumps(apiship_result, ensure_ascii=False)[:1000]}")
-        
-        if not isinstance(data, dict):
-            logger.warning(f"⚠️ data не является dict, тип: {type(data)}")
+        def _deep_search(obj, depth=0, max_depth=10):
+            """Рекурсивно ищет ключ схемы в любой глубине структуры"""
+            if depth > max_depth:
+                return None
+            if isinstance(obj, dict):
+                # Проверяем прямые ключи
+                for key in schema_keys:
+                    if key in obj:
+                        value = obj[key]
+                        if value and isinstance(value, str):
+                            upper_val = value.upper()
+                            if upper_val in ('FBO', 'FBS', 'MIX'):
+                                logger.info(f"✅ Найдена схема '{upper_val}' на глубине {depth}, ключ: '{key}'")
+                                return upper_val
+                
+                # Ищем рекурсивно во всех значениях
+                for k, v in obj.items():
+                    result = _deep_search(v, depth + 1, max_depth)
+                    if result:
+                        return result
+            
+            elif isinstance(obj, list):
+                for i, item in enumerate(obj):
+                    result = _deep_search(item, depth + 1, max_depth)
+                    if result:
+                        return result
+            
             return None
         
-        # Вариант 1: прямое поле в ответе
-        for key in ['deliverySchema', 'delivery_schema', 'schema', 'schemaCode']:
-            schema = data.get(key)
-            if schema:
-                logger.info(f"✅ Найдена схема в ключе '{key}': {schema}")
-                return str(schema).upper()
+        # Ищем в ответе
+        schema = _deep_search(apiship_result)
         
-        # Вариант 2: в splits (Ozon Seller API формат)
-        splits = data.get('splits', [])
-        if splits and isinstance(splits, list):
-            logger.info(f"🔍 Найдено splits: {len(splits)}")
-            for i, split in enumerate(splits):
-                if isinstance(split, dict):
-                    logger.info(f"🔍 split[{i}] ключи: {list(split.keys())}")
-                    for key in ['delivery_schema', 'deliverySchema', 'schemaCode', 'schema']:
-                        schema = split.get(key)
-                        if schema:
-                            logger.info(f"✅ Найдена схема в splits[{i}].{key}: {schema}")
-                            return str(schema).upper()
+        if schema:
+            logger.info(f"🎯 Итоговая схема: {schema}")
+            return schema
         
-        # Вариант 3: вложенная структура Ozon
-        for key in ['ozon', 'providerData', 'provider_data']:
-            nested = data.get(key, {})
-            if isinstance(nested, dict):
-                logger.info(f"🔍 {key} ключи: {list(nested.keys())}")
-                for schema_key in ['delivery_schema', 'deliverySchema', 'schema']:
-                    schema = nested.get(schema_key)
-                    if schema:
-                        logger.info(f"✅ Найдена схема в {key}.{schema_key}: {schema}")
-                        return str(schema).upper()
+        # 🔥 FALLBACK: если схема не найдена, ищем warehouse_id как маркер FBO
+        def _find_warehouse_id(obj, depth=0, max_depth=10):
+            if depth > max_depth:
+                return None
+            if isinstance(obj, dict):
+                for key in ['warehouse_id', 'warehouseId']:
+                    if key in obj and obj[key]:
+                        return obj[key]
+                for v in obj.values():
+                    result = _find_warehouse_id(v, depth + 1, max_depth)
+                    if result:
+                        return result
+            elif isinstance(obj, list):
+                for item in obj:
+                    result = _find_warehouse_id(item, depth + 1, max_depth)
+                    if result:
+                        return result
+            return None
         
-        # Вариант 4: в items/splits напрямую
-        items = data.get('items', [])
-        if items and isinstance(items, list):
-            logger.info(f"🔍 Найдено items: {len(items)}")
-            for i, item in enumerate(items):
-                if isinstance(item, dict):
-                    for key in ['delivery_schema', 'deliverySchema', 'schema']:
-                        schema = item.get(key)
-                        if schema:
-                            logger.info(f"✅ Найдена схема в items[{i}].{key}: {schema}")
-                            return str(schema).upper()
+        warehouse_id = _find_warehouse_id(apiship_result)
+        if warehouse_id:
+            logger.info(f"🔍 Схема не найдена явно, но warehouse_id={warehouse_id} → предполагаем FBO")
+            return 'FBO'
         
-        logger.warning(f"⚠️ Схема не найдена в ответе ApiShip")
+        logger.warning(f"⚠️ Схема не найдена ни в явном виде, ни по warehouse_id")
         return None
         
     except Exception as e:
         logger.error(f"💥 Ошибка извлечения схемы доставки: {e}")
-        logger.exception(f"Traceback:")
+        logger.exception("Traceback:")
         return None
