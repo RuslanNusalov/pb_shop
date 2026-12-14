@@ -143,7 +143,7 @@ def send_order_to_apiship(order):
             "order": {
                 "clientNumber": str(order.pk),
                 "providerKey": "ozonlog",
-                "pickupType": 2,
+                "pickupType": 1,
                 "deliveryType": 2,
                 "tariffId": int(tariff_id),
                 "weight": int(box_weight),
@@ -207,9 +207,25 @@ def send_order_to_apiship(order):
             
             # 🔥 ОПРЕДЕЛЯЕМ СХЕМУ ИЗ ОТВЕТА APISHIP/OZON
             delivery_schema = extract_delivery_schema(apiship_result)
+            
             if delivery_schema:
                 order.delivery_schema = delivery_schema
                 logger.info(f"🎯 Ozon выбрал схему: {delivery_schema} для заказа #{order.pk}")
+            else:
+                # 🔥 Если схема не определилась — пробуем определить по warehouse_id
+                data = apiship_result.get('data', {})
+                warehouse_id = data.get('warehouse_id') or data.get('warehouseId')
+                
+                if warehouse_id:
+                    # Если есть warehouse_id — скорее всего это FBO (товар на складе Ozon)
+                    delivery_schema = 'FBO'
+                    order.delivery_schema = delivery_schema
+                    logger.info(f"🎯 Схема не определена явно, но есть warehouse_id={warehouse_id}, предполагаем FBO для заказа #{order.pk}")
+                else:
+                    # По умолчанию FBS
+                    delivery_schema = 'FBS'
+                    order.delivery_schema = delivery_schema
+                    logger.warning(f"⚠️ Схема не определена для заказа #{order.pk}, используем FBS по умолчанию")
             
             order.save(update_fields=['apiship_order_id', 'ozon_tariff_id', 'delivery_schema'])
             
@@ -557,46 +573,70 @@ def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Пет�
 def extract_delivery_schema(apiship_result):
     """
     Извлекает схему доставки (FBO/FBS) из ответа ApiShip/Ozon.
-    Работает со schemaCode: "MIX".
+    С детальным логированием для диагностики.
     """
     try:
+        logger.info(f"🔍 Извлекаем схему доставки из ответа ApiShip")
+        logger.info(f"🔍 Ключи ответа: {list(apiship_result.keys()) if isinstance(apiship_result, dict) else 'не dict'}")
+        
         data = apiship_result.get('data', {})
+        logger.info(f"🔍 Тип data: {type(data)}, ключи: {list(data.keys()) if isinstance(data, dict) else 'не dict'}")
+        
+        # Логируем весь ответ для диагностики (первые 1000 символов)
+        import json
+        logger.info(f"🔍 Полный ответ (первые 1000 символов): {json.dumps(apiship_result, ensure_ascii=False)[:1000]}")
+        
         if not isinstance(data, dict):
+            logger.warning(f"⚠️ data не является dict, тип: {type(data)}")
             return None
         
         # Вариант 1: прямое поле в ответе
-        schema = data.get('deliverySchema') or data.get('delivery_schema')
-        if schema:
-            return str(schema).upper()
+        for key in ['deliverySchema', 'delivery_schema', 'schema', 'schemaCode']:
+            schema = data.get(key)
+            if schema:
+                logger.info(f"✅ Найдена схема в ключе '{key}': {schema}")
+                return str(schema).upper()
         
         # Вариант 2: в splits (Ozon Seller API формат)
         splits = data.get('splits', [])
         if splits and isinstance(splits, list):
-            for split in splits:
+            logger.info(f"🔍 Найдено splits: {len(splits)}")
+            for i, split in enumerate(splits):
                 if isinstance(split, dict):
-                    schema = (
-                        split.get('delivery_schema') 
-                        or split.get('deliverySchema')
-                        or split.get('schemaCode')
-                    )
-                    if schema:
-                        return str(schema).upper()
+                    logger.info(f"🔍 split[{i}] ключи: {list(split.keys())}")
+                    for key in ['delivery_schema', 'deliverySchema', 'schemaCode', 'schema']:
+                        schema = split.get(key)
+                        if schema:
+                            logger.info(f"✅ Найдена схема в splits[{i}].{key}: {schema}")
+                            return str(schema).upper()
         
         # Вариант 3: вложенная структура Ozon
-        ozon_data = data.get('ozon', {}) or data.get('providerData', {})
-        if isinstance(ozon_data, dict):
-            schema = ozon_data.get('delivery_schema') or ozon_data.get('deliverySchema')
-            if schema:
-                return str(schema).upper()
+        for key in ['ozon', 'providerData', 'provider_data']:
+            nested = data.get(key, {})
+            if isinstance(nested, dict):
+                logger.info(f"🔍 {key} ключи: {list(nested.keys())}")
+                for schema_key in ['delivery_schema', 'deliverySchema', 'schema']:
+                    schema = nested.get(schema_key)
+                    if schema:
+                        logger.info(f"✅ Найдена схема в {key}.{schema_key}: {schema}")
+                        return str(schema).upper()
         
         # Вариант 4: в items/splits напрямую
-        for key in ('delivery_schema', 'deliverySchema', 'schema'):
-            schema = data.get(key)
-            if schema:
-                return str(schema).upper()
+        items = data.get('items', [])
+        if items and isinstance(items, list):
+            logger.info(f"🔍 Найдено items: {len(items)}")
+            for i, item in enumerate(items):
+                if isinstance(item, dict):
+                    for key in ['delivery_schema', 'deliverySchema', 'schema']:
+                        schema = item.get(key)
+                        if schema:
+                            logger.info(f"✅ Найдена схема в items[{i}].{key}: {schema}")
+                            return str(schema).upper()
         
+        logger.warning(f"⚠️ Схема не найдена в ответе ApiShip")
         return None
         
     except Exception as e:
-        logger.error(f"⚠️ Ошибка извлечения схемы доставки: {e}")
+        logger.error(f"💥 Ошибка извлечения схемы доставки: {e}")
+        logger.exception(f"Traceback:")
         return None
