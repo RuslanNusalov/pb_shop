@@ -1,23 +1,40 @@
 from django.core.management.base import BaseCommand
+from django.db.models import F
 from django.utils import timezone
+
+from cart.models import PromoCode
+from main.models import ProductSize
 from orders.models import Order
 
+
 class Command(BaseCommand):
-    help = 'Автоматически отменяет просроченные заказы'
+    help = 'Отменяет просроченные неоплаченные заказы и возвращает остатки'
 
     def handle(self, *args, **options):
-        now = timezone.now()
-        
-        # ✅ ИСПРАВЛЕНО: используем expires_at
         expired_orders = Order.objects.filter(
-            status='pending',       # Убедись, что 'pending' — это верный статус "ожидает оплаты"
-            expires_at__lt=now      # ✅ Используем expires_at
+            status='pending',
+            expires_at__lt=timezone.now()
         )
         
-        count = expired_orders.count()
+        count = 0
+        for order in expired_orders:
+            # Возвращаем остатки
+            for item in order.items.select_related('product_size'):
+                ProductSize.objects.filter(pk=item.product_size_id).update(
+                    stock=F('stock') + item.quantity
+                )
+            
+            # Возвращаем счётчик промокода
+            if order.promo_code_id:
+                PromoCode.objects.filter(pk=order.promo_code_id).update(
+                    usage_count=F('usage_count') - 1
+                )
+            
+            order.status = 'expired'
+            order.save(update_fields=['status'])
+            count += 1
+            self.stdout.write(f"⏰ Заказ #{order.pk} помечен как просроченный")
         
-        if count > 0:
-            expired_orders.update(status='cancelled')
-            self.stdout.write(self.style.SUCCESS(f'✅ Статус обновлён для {count} заказов.'))
-        else:
-            self.stdout.write(self.style.WARNING('⏳ Просроченных заказов не найдено.'))
+        self.stdout.write(
+            self.style.SUCCESS(f'✅ Отменено заказов: {count}')
+        )

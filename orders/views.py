@@ -314,10 +314,23 @@ def order_history(request):
 @login_required(login_url=reverse_lazy('users:login'))
 def cancel_order(request, order_id):
     order = get_object_or_404(Order, id=order_id, user=request.user)
+    
     if order.status == 'pending':
+        # 🔥 Возвращаем остатки
+        for item in order.items.select_related('product_size'):
+            ProductSize.objects.filter(pk=item.product_size_id).update(
+                stock=F('stock') + item.quantity
+            )
+        
+        # 🔥 Возвращаем счётчик промокода
+        if order.promo_code_id:
+            PromoCode.objects.filter(pk=order.promo_code_id).update(
+                usage_count=F('usage_count') - 1
+            )
+        
         order.status = 'cancelled'
-        order.save()
-        messages.success(request, f'Заказ №{order.id} успешно отменён')
+        order.save(update_fields=['status'])
+        messages.success(request, f'Заказ №{order.id} отменён, товары возвращены в наличие')
     else:
         messages.error(request, 'Этот заказ нельзя отменить')
     
