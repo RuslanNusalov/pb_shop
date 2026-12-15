@@ -344,7 +344,9 @@ def send_order_to_cdek(order):
                 "deliveryType": 2,
                 "tariffId": int(tariff_id),
                 "weight": int(box_weight),
-                "pointOutId": point_id_int
+                "pointOutId": point_id_int,
+                "schemaCode": "MIX",
+                "warehouseId": int(getattr(settings, 'OZON_WAREHOUSE_ID', 1020002417800000)),
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
@@ -398,7 +400,29 @@ def send_order_to_cdek(order):
         else:
             error_msg = apiship_result.get('error')
             error_details = apiship_result.get('details')
-            logger.error(f"❌ СДЭК ошибка для заказа #{order.pk}: {error_msg} | {error_details}")
+            
+            # 🔥 Специальная обработка ошибки тарифа
+            if error_msg and ('тариф' in str(error_msg).lower() or 'tariff' in str(error_msg).lower()):
+                logger.error(
+                    f"⚠️ ApiShip не смог создать заказ #{order.pk} для ПВЗ {point_id_int}.\n"
+                    f"   Возможные причины:\n"
+                    f"   1. Товар загружен как FBO, но нет warehouseId в payload\n"
+                    f"   2. Тариф {tariff_id} не подходит для этого ПВЗ\n"
+                    f"   3. Ozon временно недоступен\n"
+                    f"   Решение: проверьте настройки склада в Ozon Seller и warehouseId\n"
+                    f"   Ошибка: {error_msg} | Детали: {error_details}"
+                )
+            else:
+                logger.error(
+                    f"❌ ApiShip ошибка для заказа #{order.pk}:\n"
+                    f"  ПВЗ: {point_id_int}\n"
+                    f"  Тариф: {tariff_id}\n"
+                    f"  Вес: {box_weight}г\n"
+                    f"  Габариты: {box_length}×{box_width}×{box_height}см\n"
+                    f"  Товары: {[item['articul'] for item in order_items_for_api]}\n"
+                    f"  Ошибка: {error_msg}\n"
+                    f"  Детали: {error_details}"
+                )
             return {'success': False, 'apiship_order_id': None, 'error': f"{error_msg}: {error_details}"}
             
     except Exception as e:
