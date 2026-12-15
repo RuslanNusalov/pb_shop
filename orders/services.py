@@ -199,6 +199,17 @@ def send_order_to_apiship(order):
         
         # 7. Отправляем в ApiShip
         apiship_result = apiship_client.create_order(apiship_payload)
+
+         # 🔥 КРИТИЧНОЕ ЛОГИРОВАНИЕ: смотрим ВСЁ, что вернул ApiShip
+        import json
+        logger.info(f"🔥🔥🔥 ПОЛНЫЙ ОТВЕТ ApiShip.create_order():")
+        logger.info(json.dumps(apiship_result, ensure_ascii=False, indent=2)[:3000])
+        logger.info(f"🔥 Тип apiship_result: {type(apiship_result)}")
+        logger.info(f"🔥 Ключи верхнего уровня: {list(apiship_result.keys()) if isinstance(apiship_result, dict) else 'не dict'}")
+        if isinstance(apiship_result, dict) and 'data' in apiship_result:
+            data = apiship_result['data']
+            logger.info(f"🔥 Тип data: {type(data)}")
+            logger.info(f"🔥 Ключи data: {list(data.keys()) if isinstance(data, dict) else 'не dict'}")
         
         if apiship_result.get("success"):
             apiship_order_id = str(apiship_result["data"]["orderId"])
@@ -576,6 +587,10 @@ def extract_delivery_schema(apiship_result):
     Рекурсивно ищет поле delivery_schema/deliverySchema в любой глубине структуры.
     """
     try:
+        import json
+        logger.info(f"🔍 extract_delivery_schema вызвана с типом: {type(apiship_result)}")
+        logger.info(f"🔍 Полный apiship_result (первые 2000 символов):")
+        logger.info(json.dumps(apiship_result, ensure_ascii=False, indent=2)[:2000])
         logger.info(f"🔍 Начинаем рекурсивный поиск схемы доставки...")
         
         # Ключи, в которых может быть схема
