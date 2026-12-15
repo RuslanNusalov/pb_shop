@@ -166,21 +166,24 @@ class ApiShipClient:
             length, width, height: габариты в см
             receiver_city: город получателя
             provider_key: ключ провайдера ('ozonlog' или 'cdek')
+        
+        Returns:
+            list: список тарифов (пустой список, если нет тарифов или ошибка)
         """
         url = f"{self.base_url}/calculator"
         
         payload = {
-            # 🔥 providerKeys — это МАССИВ, используем переданный provider_key
+            # providerKeys — это МАССИВ
             "providerKeys": [provider_key],
             
-            # 🔥 Полная структура FROM (ваш склад отправления)
+            # Полная структура FROM (ваш склад отправления)
             "from": {
                 "countryCode": "RU",
                 "region": "Санкт-Петербург",
                 "city": "Санкт-Петербург"
             },
             
-            # 🔥 Полная структура TO (ПВЗ назначения)
+            # Полная структура TO (ПВЗ назначения)
             "to": {
                 "countryCode": "RU",
                 "region": receiver_city,
@@ -188,18 +191,18 @@ class ApiShipClient:
                 "pointId": int(point_out_id)
             },
             
-            # 🔥 Общие параметры
+            # Общие параметры
             "weight": int(weight),
             "assessedCost": 100,
             "codCost": 0,
             
-            # 🔥 Типы забора: 1 = курьер, 2 = drop-off (сдача в пункт)
-            "pickupTypes": [1, 2],
+            # Типы забора: 2 = drop-off (сдача в пункт) — только то, что используем в заказе
+            "pickupTypes": [2],
             
-            # 🔥 Типы доставки: 2 = в ПВЗ
+            # Типы доставки: 2 = в ПВЗ
             "deliveryTypes": [2],
             
-            # 🔥 Габариты (в CM, вес в GRAMS)
+            # Габариты (в CM, вес в GRAMS)
             "places": [{
                 "length": int(length),
                 "width": int(width),
@@ -216,19 +219,19 @@ class ApiShipClient:
             
             if response.status_code != 200:
                 logger.error(f"❌ ApiShip HTTP {response.status_code}: {response.text[:500]}")
-                return []
+                return []  # ✅ Возвращаем пустой список
             
             data = response.json()
             logger.info(f"📥 Ключи ответа: {list(data.keys())}")
             
-            # 🔥 ПРАВИЛЬНЫЙ ПАРСИНГ ОТВЕТА согласно документации
+            # ПАРСИНГ ОТВЕТА согласно документации
             # Тарифы находятся в: deliveryToPoint[].tariffs[]
             all_tariffs = []
             
             delivery_to_point = data.get('deliveryToPoint', [])
             if delivery_to_point:
                 for provider_block in delivery_to_point:
-                    # 🔥 Фильтруем по переданному provider_key
+                    # Фильтруем по переданному provider_key
                     if provider_block.get('providerKey') == provider_key:
                         tariffs = provider_block.get('tariffs', [])
                         all_tariffs.extend(tariffs)
@@ -244,7 +247,7 @@ class ApiShipClient:
             
         except Exception as e:
             logger.error(f"❌ Ошибка получения тарифов: {e}")
-            return []
+            return []  # ✅ Возвращаем пустой список вместо None
 
             
     def create_order(self, order_data):
