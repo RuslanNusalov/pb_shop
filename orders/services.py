@@ -468,7 +468,7 @@ def send_order_to_delivery(order):
             logger.info(f"ℹ️ Заказ #{order.pk}: служба доставки не определена")
             return {'success': True, 'apiship_order_id': None, 'error': None, 'skipped': True}
     
-    logger.info(f"🚚 Заказ #{order.pk}: провайдер '{provider}'")
+    print(f"🚚 Заказ #{order.pk}: провайдер '{provider}'")
     
     # 🔥 Для Ozon ВСЕГДА отправляем через ApiShip — Ozon сам решит FBO/FBS
     if provider == 'ozon':
@@ -476,10 +476,10 @@ def send_order_to_delivery(order):
     elif provider == 'cdek':
         return send_order_to_cdek(order)
     elif provider == 'pickup':
-        logger.info(f"ℹ️ Заказ #{order.pk}: самовывоз")
+        print(f"ℹ️ Заказ #{order.pk}: самовывоз")
         return {'success': True, 'apiship_order_id': None, 'error': None, 'skipped': True}
     else:
-        logger.error(f"❌ Неизвестный провайдер: {provider}")
+        print(f"❌ Неизвестный провайдер: {provider}")
         return {'success': False, 'error': f'Неизвестный провайдер: {provider}', 'apiship_order_id': None}
 
 
@@ -608,7 +608,7 @@ def extract_delivery_schema(apiship_result):
                         if value and isinstance(value, str):
                             upper_val = value.upper()
                             if upper_val in ('FBO', 'FBS', 'MIX'):
-                                logger.info(f"✅ Найдена схема '{upper_val}' на глубине {depth}, ключ: '{key}'")
+                                print(f"✅ Найдена схема '{upper_val}' на глубине {depth}, ключ: '{key}'")
                                 return upper_val
                 
                 # Ищем рекурсивно во всех значениях
@@ -629,7 +629,7 @@ def extract_delivery_schema(apiship_result):
         schema = _deep_search(apiship_result)
         
         if schema:
-            logger.info(f"🎯 Итоговая схема: {schema}")
+            print(f"🎯 Итоговая схема: {schema}")
             return schema
         
         # 🔥 FALLBACK: если схема не найдена, ищем warehouse_id как маркер FBO
@@ -653,13 +653,13 @@ def extract_delivery_schema(apiship_result):
         
         warehouse_id = _find_warehouse_id(apiship_result)
         if warehouse_id:
-            logger.info(f"🔍 Схема не найдена явно, но warehouse_id={warehouse_id} → предполагаем FBO")
+            print(f"🔍 Схема не найдена явно, но warehouse_id={warehouse_id} → предполагаем FBO")
             return 'FBO'
         
-        logger.warning(f"⚠️ Схема не найдена ни в явном виде, ни по warehouse_id")
+        print(f"⚠️ Схема не найдена ни в явном виде, ни по warehouse_id")
         return None
         
     except Exception as e:
-        logger.error(f"💥 Ошибка извлечения схемы доставки: {e}")
+        print(f"💥 Ошибка извлечения схемы доставки: {e}")
         logger.exception("Traceback:")
         return None
