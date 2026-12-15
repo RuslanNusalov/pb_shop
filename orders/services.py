@@ -588,10 +588,10 @@ def extract_delivery_schema(apiship_result):
     """
     try:
         import json
-        logger.info(f"🔍 extract_delivery_schema вызвана с типом: {type(apiship_result)}")
-        logger.info(f"🔍 Полный apiship_result (первые 2000 символов):")
-        logger.info(json.dumps(apiship_result, ensure_ascii=False, indent=2)[:2000])
-        logger.info(f"🔍 Начинаем рекурсивный поиск схемы доставки...")
+        print(f"🔍 extract_delivery_schema вызвана с типом: {type(apiship_result)}")
+        print(f"🔍 Полный apiship_result (первые 2000 символов):")
+        print(json.dumps(apiship_result, ensure_ascii=False, indent=2)[:2000])
+        print(f"🔍 Начинаем рекурсивный поиск схемы доставки...")
         
         # Ключи, в которых может быть схема
         schema_keys = ['delivery_schema', 'deliverySchema', 'schema', 'schemaCode', 'schema_code']
