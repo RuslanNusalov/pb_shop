@@ -187,7 +187,7 @@ def send_order_to_apiship(order):
             }]
         }
         
-        logger.info(
+        print(
             f"📦 Заказ #{order.pk} → ApiShip (Ozon) | "
             f"Товаров: {len(order_items_for_api)} | "
             f"Упаковка: {box_length}×{box_width}×{box_height}см | "
@@ -202,14 +202,14 @@ def send_order_to_apiship(order):
 
          # 🔥 КРИТИЧНОЕ ЛОГИРОВАНИЕ: смотрим ВСЁ, что вернул ApiShip
         import json
-        logger.info(f"🔥🔥🔥 ПОЛНЫЙ ОТВЕТ ApiShip.create_order():")
-        logger.info(json.dumps(apiship_result, ensure_ascii=False, indent=2)[:3000])
-        logger.info(f"🔥 Тип apiship_result: {type(apiship_result)}")
-        logger.info(f"🔥 Ключи верхнего уровня: {list(apiship_result.keys()) if isinstance(apiship_result, dict) else 'не dict'}")
+        print(f"🔥🔥🔥 ПОЛНЫЙ ОТВЕТ ApiShip.create_order():")
+        print(json.dumps(apiship_result, ensure_ascii=False, indent=2)[:3000])
+        print(f"🔥 Тип apiship_result: {type(apiship_result)}")
+        print(f"🔥 Ключи верхнего уровня: {list(apiship_result.keys()) if isinstance(apiship_result, dict) else 'не dict'}")
         if isinstance(apiship_result, dict) and 'data' in apiship_result:
             data = apiship_result['data']
-            logger.info(f"🔥 Тип data: {type(data)}")
-            logger.info(f"🔥 Ключи data: {list(data.keys()) if isinstance(data, dict) else 'не dict'}")
+            print(f"🔥 Тип data: {type(data)}")
+            print(f"🔥 Ключи data: {list(data.keys()) if isinstance(data, dict) else 'не dict'}")
         
         if apiship_result.get("success"):
             apiship_order_id = str(apiship_result["data"]["orderId"])
@@ -217,13 +217,13 @@ def send_order_to_apiship(order):
             order.ozon_tariff_id = tariff_id
             
             # 🔥 ЗАПРАШИВАЕМ ДЕТАЛИ ЗАКАЗА У APISHIP (там есть splits и delivery_schema)
-            logger.info(f"🔍 Запрашиваем детали заказа #{apiship_order_id} у ApiShip...")
+            print(f"🔍 Запрашиваем детали заказа #{apiship_order_id} у ApiShip...")
             details_result = apiship_client.get_order_details(apiship_order_id)
             
             delivery_schema = None
             if details_result.get('success'):
                 details_data = details_result.get('data', {})
-                logger.info(f"📥 Детали заказа получены, ключи: {list(details_data.keys())}")
+                print(f"📥 Детали заказа получены, ключи: {list(details_data.keys())}")
                 delivery_schema = extract_delivery_schema(details_data)
             else:
                 logger.warning(f"⚠️ Не удалось получить детали заказа: {details_result.get('error')}")
@@ -234,7 +234,7 @@ def send_order_to_apiship(order):
                 logger.warning(f"⚠️ Схема не определилась для заказа #{order.pk}, используем FBS по умолчанию")
             
             order.delivery_schema = delivery_schema
-            logger.info(f"🎯 Итоговая схема для заказа #{order.pk}: {delivery_schema}")
+            print(f"🎯 Итоговая схема для заказа #{order.pk}: {delivery_schema}")
             
             order.save(update_fields=['apiship_order_id', 'ozon_tariff_id', 'delivery_schema'])
             
