@@ -218,12 +218,21 @@ def send_order_to_apiship(order):
             
             # 🔥 ЗАПРАШИВАЕМ ДЕТАЛИ ЗАКАЗА У APISHIP (там есть splits и delivery_schema)
             print(f"🔍 Запрашиваем детали заказа #{apiship_order_id} у ApiShip...")
+                        # 🔥 ЗАПРАШИВАЕМ ДЕТАЛИ ЗАКАЗА У APISHIP
+            logger.info(f"🔍 Запрашиваем детали заказа #{apiship_order_id} у ApiShip...")
             details_result = apiship_client.get_order_details(apiship_order_id)
             
             delivery_schema = None
             if details_result.get('success'):
                 details_data = details_result.get('data', {})
-                print(f"📥 Детали заказа получены, ключи: {list(details_data.keys())}")
+                
+                # 🔥 ДЕТАЛЬНОЕ ЛОГИРОВАНИЕ ПОДОЗРИТЕЛЬНЫХ ПОЛЕЙ
+                import json
+                for key in ['extendedInfo', 'extraParams', 'plannedDeliveryDates', 'order']:
+                    value = details_data.get(key)
+                    if value is not None:
+                        logger.info(f"🔍 {key}: тип={type(value).__name__}, значение={json.dumps(value, ensure_ascii=False)[:500] if isinstance(value, (dict, list)) else str(value)[:200]}")
+                
                 delivery_schema = extract_delivery_schema(details_data)
             else:
                 logger.warning(f"⚠️ Не удалось получить детали заказа: {details_result.get('error')}")
