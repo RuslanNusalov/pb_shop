@@ -23,15 +23,16 @@ def send_order_to_apiship(order):
     print(f"\n{'='*60}")
     print(f"📦 ВХОД В send_order_to_apiship ДЛЯ ЗАКАЗА #{order.pk}")
     print(f"{'='*60}")
-
+    
     d_method = getattr(order, 'delivery_method', '')
     o_point_id = getattr(order, 'ozon_point_id', '')
-
+    
     print(f"📋 delivery_method: '{d_method}'")
     print(f"📋 ozon_point_id: '{o_point_id}'")
     
     if 'ozon' not in str(d_method).lower() or not o_point_id:
-        logger.info(f"ℹ️ Заказ #{order.pk} не является Ozon-доставкой, пропускаем")
+        print(f"❌ Не Ozon-доставка, пропускаем")
+        print(f"{'='*60}\n")
         return {'success': False, 'error': 'Не Ozon-доставка', 'apiship_order_id': None}
     
     try:
@@ -40,7 +41,8 @@ def send_order_to_apiship(order):
         order_items = getattr(order, 'items', getattr(order, 'order_items', None))
         
         if not order_items:
-            logger.warning(f"⚠️ Заказ #{order.pk} не содержит товаров")
+            print(f"⚠️ Заказ #{order.pk} не содержит товаров")
+            print(f"{'='*60}\n")
             return {'success': False, 'error': 'Нет товаров в заказе', 'apiship_order_id': None}
         
         items_qs = order_items.all().select_related(
@@ -59,10 +61,13 @@ def send_order_to_apiship(order):
             
             articul = getattr(item.product_size, 'ozon_sku', '') or ''
             
+            print(f"📦 Товар: {product.name}, SKU: {articul}, кол-во: {qty}, вес: {item_weight_g}г")
+            
             if not articul:
                 size_name = getattr(getattr(item.product_size, 'size', None), 'name', 'Неизвестный')
                 error_msg = f"У товара '{product.name}' (размер: {size_name}) не заполнен Ozon SKU"
-                logger.error(f"❌ {error_msg}")
+                print(f"❌ {error_msg}")
+                print(f"{'='*60}\n")
                 return {'success': False, 'error': error_msg, 'apiship_order_id': None}
             
             order_items_for_api.append({
@@ -77,7 +82,8 @@ def send_order_to_apiship(order):
             })
         
         if not order_items_for_api:
-            logger.error(f"❌ Заказ #{order.pk}: не удалось собрать данные ни одного товара")
+            print(f"❌ Заказ #{order.pk}: не удалось собрать данные ни одного товара")
+            print(f"{'='*60}\n")
             return {'success': False, 'error': 'Ошибка сбора данных товаров', 'apiship_order_id': None}
 
         # 2. Умная сборка упаковки
@@ -87,6 +93,8 @@ def send_order_to_apiship(order):
         box_height = max(int(raw_height_sum * CLOTHING_COMPRESSION_RATIO), MIN_PACKAGE_HEIGHT_CM)
         items_total_weight = sum(item['weight'] * item['quantity'] for item in order_items_for_api)
         box_weight = items_total_weight + PACKAGING_WEIGHT_GRAMS
+        
+        print(f"📦 Упаковка: {box_length}×{box_width}×{box_height}см, вес: {box_weight}г")
         
         # 3. Общая оценочная стоимость
         total_assessed_cost = sum(item_data["assessedCost"] * item_data["quantity"] for item_data in order_items_for_api)
@@ -110,6 +118,8 @@ def send_order_to_apiship(order):
         apiship_client = ApiShipClient()
         receiver_city = getattr(order, 'city', 'Санкт-Петербург') or 'Санкт-Петербург'
         
+        print(f"📤 Запрашиваем тарифы для ПВЗ {point_id_int}, город: {receiver_city}")
+        
         available_tariffs = apiship_client.get_available_tariffs(
             point_out_id=point_id_int,
             weight=box_weight,
@@ -120,6 +130,8 @@ def send_order_to_apiship(order):
             provider_key="ozonlog"
         )
         
+        print(f"📋 Получено тарифов: {len(available_tariffs)}")
+        
         if not available_tariffs:
             error_msg = f"Нет доступных тарифов для ПВЗ {point_id_int}"
             print(f"❌ {error_msg}")
@@ -127,38 +139,37 @@ def send_order_to_apiship(order):
             return {'success': False, 'error': error_msg, 'apiship_order_id': None}
         
         # Сортируем тарифы по стоимости и берём самый дешёвый
-        # available_tariffs_sorted = sorted(
-        #     available_tariffs, 
-        #     key=lambda t: float(t.get('deliveryCost') or float('inf'))
-        # )
+        available_tariffs_sorted = sorted(
+            available_tariffs, 
+            key=lambda t: float(t.get('deliveryCost') or float('inf'))
+        )
         
-        # logger.info(f"📋 Доступные тарифы Ozon для ПВЗ {point_id_int}:")
-        # for i, t in enumerate(available_tariffs_sorted):
-        #     logger.info(f"   {i+1}. ID={t.get('tariffId')}, {t.get('tariffName')}: {t.get('deliveryCost')}₽")
+        print(f"\n📋 Все доступные тарифы:")
+        for i, t in enumerate(available_tariffs_sorted):
+            print(f"   {i+1}. ID={t.get('tariffId')}, название='{t.get('tariffName')}', стоимость={t.get('deliveryCost')}₽")
         
-        # selected_tariff = available_tariffs_sorted[0]
-        # tariff_id = selected_tariff.get('tariffId')
-        # tariff_name = selected_tariff.get('tariffName', 'Без названия')
-        # tariff_cost = selected_tariff.get('deliveryCost', 0)
+        selected_tariff = available_tariffs_sorted[0]
+        tariff_id = selected_tariff.get('tariffId')
+        tariff_name = selected_tariff.get('tariffName', 'Без названия')
+        tariff_cost = selected_tariff.get('deliveryCost', 0)
         
-        # if not tariff_id:
-        #     logger.error(f"❌ Не удалось определить tariffId: {selected_tariff}")
-        #     return {'success': False, 'error': 'Ошибка структуры тарифа', 'apiship_order_id': None}
-            
-        # logger.info(f"💰 Ozon: выбран тариф ID={tariff_id}, '{tariff_name}', стоимость={tariff_cost}₽, ПВЗ={point_id_int}")
+        print(f"\n✅ Выбран тариф: ID={tariff_id}, '{tariff_name}', стоимость={tariff_cost}₽")
+        
+        if not tariff_id:
+            print(f"❌ Не удалось определить tariffId")
+            print(f"{'='*60}\n")
+            return {'success': False, 'error': 'Ошибка структуры тарифа', 'apiship_order_id': None}
 
         # 6. Формируем payload
         apiship_payload = {
             "order": {
                 "clientNumber": str(order.pk),
                 "providerKey": "ozonlog",
-                "pickupType": 2,  # ✅ 2 = сдача в пункт приёма (Drop-off)
+                "pickupType": 2,
                 "deliveryType": 2,
-                # "tariffId": int(tariff_id),
+                "tariffId": int(tariff_id),
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
-                # "schemaCode": "MIX",
-                # "warehouseId": int(getattr(settings, 'OZON_WAREHOUSE_ID', 1020002417800000)),
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
@@ -196,18 +207,18 @@ def send_order_to_apiship(order):
             }]
         }
         
-        logger.info(
-            f"📦 Заказ #{order.pk} → ApiShip (Ozon) | "
-            f"Товаров: {len(order_items_for_api)} | "
-            f"Упаковка: {box_length}×{box_width}×{box_height}см | "
-            f"Вес: {box_weight}г | "
-            f"Тариф: {tariff_id} ({tariff_name}) | "
-            f"ПВЗ: {point_id_int} | "
-            f"Сумма: {assessed_cost_str}₽"
-        )
+        print(f"\n📤 ОТПРАВЛЯЕМ PAYLOAD В APISHIP:")
+        import json
+        print(json.dumps(apiship_payload, ensure_ascii=False, indent=2))
+        print(f"{'='*60}\n")
         
         # 7. Отправляем в ApiShip
+        print(f"📤 Вызов apiship_client.create_order()...")
         apiship_result = apiship_client.create_order(apiship_payload)
+        
+        print(f"\n📥 ПОЛУЧЕН ОТВЕТ ОТ APISHIP:")
+        print(json.dumps(apiship_result, ensure_ascii=False, indent=2))
+        print(f"{'='*60}\n")
         
         if apiship_result.get("success"):
             apiship_order_id = str(apiship_result["data"]["orderId"])
@@ -215,40 +226,24 @@ def send_order_to_apiship(order):
             order.ozon_tariff_id = tariff_id
             order.save(update_fields=['apiship_order_id', 'ozon_tariff_id'])
             
-            print(
-                f"✅ Заказ #{order.pk} успешно передан в ApiShip (Ozon), "
-                f"ID: {apiship_order_id}. "
-                f"Схему доставки (FBO/FBS) ApiShip определяет автоматически — "
-                f"проверьте в кабинете apiship.ru"
-            )
-            print(f"{'='*600}\n")
+            print(f"✅ Заказ #{order.pk} успешно передан в ApiShip (Ozon), ID: {apiship_order_id}")
+            print(f"{'='*60}\n")
             return {'success': True, 'apiship_order_id': apiship_order_id, 'error': None}
         else:
             error_msg = apiship_result.get('error')
             error_details = apiship_result.get('details')
             
-            if error_msg and 'тариф' in str(error_msg).lower():
-                print(
-                    f"⚠️ ApiShip не смог создать FBS-заказ для #{order.pk}.\n"
-                    f"   Возможно, товар на складе Ozon (FBO)."
-                )
-                print(f"{'='*60}\n")
-            
-            print(
-                f"❌ ApiShip ошибка для заказа #{order.pk}:\n"
-                f"  ПВЗ: {point_id_int}\n"
-                f"  Тариф: {tariff_id}\n"
-                f"  Вес: {box_weight}г\n"
-                f"  Габариты: {box_length}×{box_width}×{box_height}см\n"
-                f"  Товары: {[item['articul'] for item in order_items_for_api]}\n"
-                f"  Ошибка: {error_msg}\n"
-                f"  Детали: {error_details}"
-            )
-            print(f"{'='*600}\n")
+            print(f"❌ ApiShip ошибка для заказа #{order.pk}:")
+            print(f"   Ошибка: {error_msg}")
+            print(f"   Детали: {error_details}")
+            print(f"{'='*60}\n")
             return {'success': False, 'apiship_order_id': None, 'error': f"{error_msg}: {error_details}"}
             
     except Exception as e:
-        logger.exception(f"💥 Критическая ошибка при отправке заказа #{order.pk} в ApiShip: {e}")
+        print(f"💥 Критическая ошибка при отправке заказа #{order.pk} в ApiShip: {e}")
+        import traceback
+        traceback.print_exc()
+        print(f"{'='*60}\n")
         return {'success': False, 'apiship_order_id': None, 'error': str(e)}
 
 
@@ -446,30 +441,40 @@ def send_order_to_cdek(order):
 def send_order_to_delivery(order):
     """
     Универсальный диспетчер: определяет провайдера.
-    Для Ozon отправляем через ApiShip — Ozon сам выберет FBO/FBS.
     """
+    print(f"\n{'='*60}")
+    print(f"🚚 ВЫЗОВ ДИСПЕТЧЕРА ДЛЯ ЗАКАЗА #{order.pk}")
+    print(f"{'='*60}")
+    
     provider = getattr(order, 'delivery_provider', None)
+    print(f"📋 delivery_provider из БД: '{provider}'")
     
     if not provider:
         if getattr(order, 'ozon_point_id', None):
             provider = 'ozon'
+            print(f"🔍 delivery_provider пустой, но есть ozon_point_id → определяем как 'ozon'")
         elif getattr(order, 'cdek_point_id', None):
             provider = 'cdek'
+            print(f"🔍 delivery_provider пустой, но есть cdek_point_id → определяем как 'cdek'")
         else:
-            logger.info(f"ℹ️ Заказ #{order.pk}: служба доставки не определена")
+            print(f"ℹ️ Заказ #{order.pk}: служба доставки не определена")
             return {'success': True, 'apiship_order_id': None, 'error': None, 'skipped': True}
     
-    logger.info(f"🚚 Заказ #{order.pk}: провайдер '{provider}'")
+    print(f"✅ Итоговый провайдер: '{provider}'")
+    print(f"📦 delivery_method: {getattr(order, 'delivery_method', None)}")
+    print(f"📦 ozon_point_id: {getattr(order, 'ozon_point_id', None)}")
+    print(f"📦 cdek_point_id: {getattr(order, 'cdek_point_id', None)}")
+    print(f"{'='*60}\n")
     
     if provider == 'ozon':
         return send_order_to_apiship(order)
     elif provider == 'cdek':
         return send_order_to_cdek(order)
     elif provider == 'pickup':
-        logger.info(f"ℹ️ Заказ #{order.pk}: самовывоз")
+        print(f"ℹ️ Заказ #{order.pk}: самовывоз")
         return {'success': True, 'apiship_order_id': None, 'error': None, 'skipped': True}
     else:
-        logger.error(f"❌ Неизвестный провайдер: {provider}")
+        print(f"❌ Неизвестный провайдер: {provider}")
         return {'success': False, 'error': f'Неизвестный провайдер: {provider}', 'apiship_order_id': None}
 
 
