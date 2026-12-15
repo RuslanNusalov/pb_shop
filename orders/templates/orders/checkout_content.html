@@ -477,12 +477,19 @@
                     isValid = false;
                     btnText = 'Выберите пункт выдачи Ozon';
                 } else {
-                    const ozonPhone = document.getElementById('ozon_phone');
-                    if (ozonPhone && ozonPhone.value.trim() !== '') {
-                        const cleanPhone = normalizePhoneForOzon(ozonPhone.value);
-                        if (!cleanPhone) {
-                            isValid = false;
-                            btnText = 'Введите корректный телефон';
+                    // 🔥 ПРОВЕРКА: стоимость доставки должна быть рассчитана
+                    const ozonDeliveryCost = document.getElementById('ozon-delivery-cost');
+                    if (!ozonDeliveryCost || !ozonDeliveryCost.value || ozonDeliveryCost.value === '0') {
+                        isValid = false;
+                        btnText = 'Рассчитываем стоимость доставки...';
+                    } else {
+                        const ozonPhone = document.getElementById('ozon_phone');
+                        if (ozonPhone && ozonPhone.value.trim() !== '') {
+                            const cleanPhone = normalizePhoneForOzon(ozonPhone.value);
+                            if (!cleanPhone) {
+                                isValid = false;
+                                btnText = 'Введите корректный телефон';
+                            }
                         }
                     }
                 }
@@ -492,13 +499,19 @@
                     isValid = false;
                     btnText = 'Выберите пункт выдачи СДЭК';
                 } else {
-                    // 🔥 Проверяем телефон для СДЭК
-                    const phone = form.querySelector('[name="phone"]');
-                    if (phone && phone.value.trim() !== '') {
-                        const cleanPhone = normalizePhoneForOzon(phone.value);
-                        if (!cleanPhone) {
-                            isValid = false;
-                            btnText = 'Введите корректный телефон';
+                    // 🔥 ПРОВЕРКА: стоимость доставки должна быть рассчитана
+                    const cdekDeliveryCost = document.getElementById('cdek-delivery-cost');
+                    if (!cdekDeliveryCost || !cdekDeliveryCost.value || cdekDeliveryCost.value === '0') {
+                        isValid = false;
+                        btnText = 'Рассчитываем стоимость доставки...';
+                    } else {
+                        const phone = form.querySelector('[name="phone"]');
+                        if (phone && phone.value.trim() !== '') {
+                            const cleanPhone = normalizePhoneForOzon(phone.value);
+                            if (!cleanPhone) {
+                                isValid = false;
+                                btnText = 'Введите корректный телефон';
+                            }
                         }
                     }
                 }
