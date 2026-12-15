@@ -108,7 +108,7 @@ def send_order_to_apiship(order):
             width=box_width,
             height=box_height,
             receiver_city=receiver_city,
-            provider_key="ozonlog"  # 🔥 Явно указываем провайдер
+            provider_key="ozonlog"
         )
         
         if not available_tariffs:
@@ -116,13 +116,12 @@ def send_order_to_apiship(order):
             logger.error(f"❌ {error_msg}")
             return {'success': False, 'error': error_msg, 'apiship_order_id': None}
         
-        # 🔥 Сортируем тарифы по стоимости и берём самый дешёвый
+        # Сортируем тарифы по стоимости и берём самый дешёвый
         available_tariffs_sorted = sorted(
             available_tariffs, 
             key=lambda t: float(t.get('deliveryCost') or float('inf'))
         )
         
-        # Логируем все найденные тарифы
         logger.info(f"📋 Доступные тарифы Ozon для ПВЗ {point_id_int}:")
         for i, t in enumerate(available_tariffs_sorted):
             logger.info(f"   {i+1}. ID={t.get('tariffId')}, {t.get('tariffName')}: {t.get('deliveryCost')}₽")
@@ -143,7 +142,7 @@ def send_order_to_apiship(order):
             "order": {
                 "clientNumber": str(order.pk),
                 "providerKey": "ozonlog",
-                "pickupType": 1,
+                "pickupType": 2,  # ✅ 2 = сдача в пункт приёма (Drop-off)
                 "deliveryType": 2,
                 "tariffId": int(tariff_id),
                 "weight": int(box_weight),
@@ -185,7 +184,7 @@ def send_order_to_apiship(order):
             }]
         }
         
-        print(
+        logger.info(
             f"📦 Заказ #{order.pk} → ApiShip (Ozon) | "
             f"Товаров: {len(order_items_for_api)} | "
             f"Упаковка: {box_length}×{box_width}×{box_height}см | "
@@ -197,17 +196,6 @@ def send_order_to_apiship(order):
         
         # 7. Отправляем в ApiShip
         apiship_result = apiship_client.create_order(apiship_payload)
-
-         # 🔥 КРИТИЧНОЕ ЛОГИРОВАНИЕ: смотрим ВСЁ, что вернул ApiShip
-        import json
-        logger.info(f"🔥🔥🔥 ПОЛНЫЙ ОТВЕТ ApiShip.create_order():")
-        logger.info(json.dumps(apiship_result, ensure_ascii=False, indent=2)[:3000])
-        logger.info(f"🔥 Тип apiship_result: {type(apiship_result)}")
-        logger.info(f"🔥 Ключи верхнего уровня: {list(apiship_result.keys()) if isinstance(apiship_result, dict) else 'не dict'}")
-        if isinstance(apiship_result, dict) and 'data' in apiship_result:
-            data = apiship_result['data']
-            logger.info(f"🔥 Тип data: {type(data)}")
-            logger.info(f"🔥 Ключи data: {list(data.keys()) if isinstance(data, dict) else 'не dict'}")
         
         if apiship_result.get("success"):
             apiship_order_id = str(apiship_result["data"]["orderId"])
@@ -226,12 +214,10 @@ def send_order_to_apiship(order):
             error_msg = apiship_result.get('error')
             error_details = apiship_result.get('details')
             
-            # 🔥 Специальная обработка ошибки "Не удалось получить подходящее предложение по тарифу"
             if error_msg and 'тариф' in str(error_msg).lower():
                 logger.warning(
                     f"⚠️ ApiShip не смог создать FBS-заказ для #{order.pk}.\n"
-                    f"   Возможно, товар на складе Ozon (FBO).\n"
-                    f"   Попробуйте пересоздать заказ с warehouseId из Ozon Seller API."
+                    f"   Возможно, товар на складе Ozon (FBO)."
                 )
             
             logger.error(
@@ -247,7 +233,7 @@ def send_order_to_apiship(order):
             return {'success': False, 'apiship_order_id': None, 'error': f"{error_msg}: {error_details}"}
             
     except Exception as e:
-        logger.exception(f"💥 Критическая ошибка при отправке заказа #{order.pk} в ApiShip: {e}")  # 🔥 logger вместо print
+        logger.exception(f"💥 Критическая ошибка при отправке заказа #{order.pk} в ApiShip: {e}")
         return {'success': False, 'apiship_order_id': None, 'error': str(e)}
 
 
@@ -297,7 +283,7 @@ def send_order_to_cdek(order):
         if not order_items_for_api:
             return {'success': False, 'error': 'Ошибка сбора товаров', 'apiship_order_id': None}
         
-        # 2. Расчёт упаковки (та же логика, что и для Ozon)
+        # 2. Расчёт упаковки
         box_length = max(item['length'] for item in order_items_for_api)
         box_width = max(item['width'] for item in order_items_for_api)
         raw_height_sum = sum(item['height'] * item['quantity'] for item in order_items_for_api)
@@ -329,13 +315,12 @@ def send_order_to_cdek(order):
             logger.error(f"❌ {error_msg}")
             return {'success': False, 'error': error_msg, 'apiship_order_id': None}
         
-                # 🔥 Сортируем тарифы по стоимости и берём самый дешёвый
+        # Сортируем тарифы по стоимости и берём самый дешёвый
         available_tariffs_sorted = sorted(
             available_tariffs, 
             key=lambda t: float(t.get('deliveryCost') or float('inf'))
         )
         
-        # Логируем все найденные тарифы для отладки
         logger.info(f"📋 Доступные тарифы СДЭК для ПВЗ {point_id_int}:")
         for i, t in enumerate(available_tariffs_sorted):
             logger.info(f"   {i+1}. ID={t.get('tariffId')}, {t.get('tariffName')}: {t.get('deliveryCost')}₽")
@@ -354,9 +339,9 @@ def send_order_to_cdek(order):
         apiship_payload = {
             "order": {
                 "clientNumber": str(order.pk),
-                "providerKey": "cdek",  # 🔥 Ключ СДЭК
-                "pickupType": 2,        # 2 = сдача в пункт приёма СДЭК
-                "deliveryType": 2,      # 2 = доставка до ПВЗ СДЭК
+                "providerKey": "cdek",
+                "pickupType": 2,
+                "deliveryType": 2,
                 "tariffId": int(tariff_id),
                 "weight": int(box_weight),
                 "pointOutId": point_id_int
@@ -365,7 +350,7 @@ def send_order_to_cdek(order):
                 "assessedCost": assessed_cost_str,
                 "codCost": "0.00",
                 "deliveryCost": "0.00",
-                "paymentMethod": 4,     # 4 = предоплата
+                "paymentMethod": 4,
                 "isDeliveryPayedByRecipient": 0
             },
             "services": [],
@@ -420,10 +405,11 @@ def send_order_to_cdek(order):
         logger.exception(f"💥 Критическая ошибка СДЭК для заказа #{order.pk}: {e}")
         return {'success': False, 'apiship_order_id': None, 'error': str(e)}
 
+
 def send_order_to_delivery(order):
     """
-    Универсальный диспетчер: определяет провайдера и схему.
-    Для Ozon всегда отправляем через ApiShip — Ozon сам выберет FBO/FBS.
+    Универсальный диспетчер: определяет провайдера.
+    Для Ozon отправляем через ApiShip — Ozon сам выберет FBO/FBS.
     """
     provider = getattr(order, 'delivery_provider', None)
     
@@ -436,32 +422,23 @@ def send_order_to_delivery(order):
             logger.info(f"ℹ️ Заказ #{order.pk}: служба доставки не определена")
             return {'success': True, 'apiship_order_id': None, 'error': None, 'skipped': True}
     
-    print(f"🚚 Заказ #{order.pk}: провайдер '{provider}'")
+    logger.info(f"🚚 Заказ #{order.pk}: провайдер '{provider}'")
     
-    # 🔥 Для Ozon ВСЕГДА отправляем через ApiShip — Ozon сам решит FBO/FBS
     if provider == 'ozon':
         return send_order_to_apiship(order)
     elif provider == 'cdek':
         return send_order_to_cdek(order)
     elif provider == 'pickup':
-        print(f"ℹ️ Заказ #{order.pk}: самовывоз")
+        logger.info(f"ℹ️ Заказ #{order.pk}: самовывоз")
         return {'success': True, 'apiship_order_id': None, 'error': None, 'skipped': True}
     else:
-        print(f"❌ Неизвестный провайдер: {provider}")
+        logger.error(f"❌ Неизвестный провайдер: {provider}")
         return {'success': False, 'error': f'Неизвестный провайдер: {provider}', 'apiship_order_id': None}
 
 
 def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Петербург"):
     """
     Рассчитывает тарифы СДЭК на основе реальных габаритов корзины.
-    
-    Args:
-        cart: объект Cart с товарами
-        point_out_id: ID ПВЗ СДЭК
-        receiver_city: город получателя
-    
-    Returns:
-        dict: {'success': bool, 'tariffs': list, 'box_info': dict, 'error': str|None}
     """
     try:
         cart_items = cart.items.select_related('product', 'product__category')
@@ -469,7 +446,6 @@ def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Пет�
         if not cart_items.exists():
             return {'success': False, 'tariffs': [], 'box_info': {}, 'error': 'Корзина пуста'}
         
-        # Собираем габариты товаров
         order_items_for_api = []
         for item in cart_items:
             product = item.product
@@ -488,7 +464,6 @@ def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Пет�
                 "quantity": qty
             })
         
-        # Расчёт упаковки
         box_length = max(item['length'] for item in order_items_for_api)
         box_width = max(item['width'] for item in order_items_for_api)
         raw_height_sum = sum(item['height'] * item['quantity'] for item in order_items_for_api)
@@ -496,7 +471,6 @@ def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Пет�
         items_total_weight = sum(item['weight'] * item['quantity'] for item in order_items_for_api)
         box_weight = items_total_weight + PACKAGING_WEIGHT_GRAMS
         
-        # Запрос тарифов
         client = ApiShipClient()
         available_tariffs = client.get_available_tariffs(
             point_out_id=point_out_id,
@@ -516,7 +490,6 @@ def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Пет�
                 'error': 'Нет доступных тарифов СДЭК для этого ПВЗ'
             }
         
-        # Сортировка по цене
         tariffs_sorted = sorted(
             available_tariffs, 
             key=lambda t: float(t.get('deliveryCost') or float('inf'))
