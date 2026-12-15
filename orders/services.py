@@ -147,6 +147,8 @@ def send_order_to_apiship(order):
                 "tariffId": int(tariff_id),
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
+                "schemaCode": "MIX",
+                "warehouseId": int(getattr(settings, 'OZON_WAREHOUSE_ID', 1020002417800000)),
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
@@ -345,8 +347,6 @@ def send_order_to_cdek(order):
                 "tariffId": int(tariff_id),
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
-                "schemaCode": "MIX",
-                "warehouseId": int(getattr(settings, 'OZON_WAREHOUSE_ID', 1020002417800000)),
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
