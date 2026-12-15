@@ -579,53 +579,103 @@ def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Пет�
 
 def extract_delivery_schema(apiship_result):
     """
-    Извлекает схему доставки (FBO/FBS) из ответа ApiShip.
-    Ожидает структуру с ключом 'splits' на верхнем уровне.
+    Извлекает схему доставки (FBO/FBS) из ответа ApiShip/Ozon.
+    Обрабатывает случай, когда splits приходит как СТРОКА JSON.
     """
     try:
         import json
-        logger.info(f"🔍 Ищем схему в данных: тип={type(apiship_result)}")
+        logger.info(f"🔍 extract_delivery_schema: тип данных = {type(apiship_result)}")
         
-        if not isinstance(apiship_result, dict):
+        # Логируем верхний уровень
+        if isinstance(apiship_result, dict):
+            logger.info(f"🔍 Ключи верхнего уровня: {list(apiship_result.keys())}")
+            for key, value in apiship_result.items():
+                logger.info(f"🔍   '{key}': тип={type(value).__name__}, значение={str(value)[:150]}")
+        
+        def _try_parse_json_string(s):
+            """Пытается распарсить строку как JSON"""
+            if not isinstance(s, str):
+                return None
+            s = s.strip()
+            if not (s.startswith('{') or s.startswith('[')):
+                return None
+            try:
+                return json.loads(s)
+            except (json.JSONDecodeError, ValueError):
+                return None
+        
+        def _find_schema(obj, depth=0, max_depth=15):
+            """Рекурсивно ищет delivery_schema, парсит строки JSON"""
+            if depth > max_depth:
+                return None
+            
+            # Если это строка — пробуем распарсить как JSON
+            if isinstance(obj, str):
+                parsed = _try_parse_json_string(obj)
+                if parsed is not None:
+                    logger.info(f"🔍 Парсим строку JSON на глубине {depth}")
+                    return _find_schema(parsed, depth + 1, max_depth)
+                return None
+            
+            if isinstance(obj, dict):
+                # Проверяем прямые ключи
+                for key in ['delivery_schema', 'deliverySchema', 'schemaCode', 'schema_code']:
+                    if key in obj:
+                        val = obj[key]
+                        if isinstance(val, str) and val.upper() in ('FBO', 'FBS'):
+                            logger.info(f"✅ Найдена схема '{val.upper()}' на глубине {depth}, ключ='{key}'")
+                            return val.upper()
+                
+                # Рекурсивный поиск по всем значениям
+                for k, v in obj.items():
+                    result = _find_schema(v, depth + 1, max_depth)
+                    if result:
+                        return result
+            
+            elif isinstance(obj, list):
+                for i, item in enumerate(obj):
+                    result = _find_schema(item, depth + 1, max_depth)
+                    if result:
+                        return result
+            
             return None
         
-        # ApiShip возвращает ответ Ozon в поле 'splits' на верхнем уровне
-        splits = apiship_result.get('splits', [])
-        if splits and isinstance(splits, list):
-            for i, split in enumerate(splits):
-                if isinstance(split, dict):
-                    schema = split.get('delivery_schema') or split.get('deliverySchema')
-                    if schema:
-                        logger.info(f"✅ Найдена схема '{schema}' в splits[{i}]")
-                        return str(schema).upper()
+        # 🔥 Ищем схему
+        schema = _find_schema(apiship_result)
+        if schema:
+            logger.info(f"🎯 Итоговая схема: {schema}")
+            return schema
         
-        # Fallback: ищем в любом месте рекурсивно
-        def _deep_search(obj, depth=0):
-            if depth > 10:
+        # 🔥 FALLBACK: ищем warehouse_id (его наличие = FBO)
+        def _find_warehouse(obj, depth=0):
+            if depth > 15:
+                return None
+            if isinstance(obj, str):
+                parsed = _try_parse_json_string(obj)
+                if parsed is not None:
+                    return _find_warehouse(parsed, depth + 1)
                 return None
             if isinstance(obj, dict):
-                for key in ['delivery_schema', 'deliverySchema', 'schemaCode']:
-                    if key in obj and isinstance(obj[key], str):
-                        val = obj[key].upper()
-                        if val in ('FBO', 'FBS'):
-                            return val
+                for key in ['warehouse_id', 'warehouseId']:
+                    if key in obj and obj[key]:
+                        return obj[key]
                 for v in obj.values():
-                    result = _deep_search(v, depth + 1)
+                    result = _find_warehouse(v, depth + 1)
                     if result:
                         return result
             elif isinstance(obj, list):
                 for item in obj:
-                    result = _deep_search(item, depth + 1)
+                    result = _find_warehouse(item, depth + 1)
                     if result:
                         return result
             return None
         
-        schema = _deep_search(apiship_result)
-        if schema:
-            logger.info(f"✅ Найдена схема '{schema}' рекурсивно")
-            return schema
+        warehouse_id = _find_warehouse(apiship_result)
+        if warehouse_id:
+            logger.info(f"🔍 Схема не найдена явно, но warehouse_id={warehouse_id} → предполагаем FBO")
+            return 'FBO'
         
-        logger.warning(f"⚠️ Схема не найдена в данных")
+        logger.warning(f"⚠️ Схема не найдена ни явно, ни по warehouse_id")
         return None
         
     except Exception as e:
