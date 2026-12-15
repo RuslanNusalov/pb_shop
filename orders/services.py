@@ -143,7 +143,7 @@ def send_order_to_apiship(order):
             "order": {
                 "clientNumber": str(order.pk),
                 "providerKey": "ozonlog",
-                "pickupType": 2,
+                "pickupType": 1,
                 "deliveryType": 2,
                 "tariffId": int(tariff_id),
                 "weight": int(box_weight),
