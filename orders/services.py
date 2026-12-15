@@ -148,8 +148,6 @@ def send_order_to_apiship(order):
                 "tariffId": int(tariff_id),
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
-                "schemaCode": "MIX",
-                "warehouseId": getattr(settings, 'OZON_WAREHOUSE_ID', 1020005036570360)
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
@@ -202,63 +200,28 @@ def send_order_to_apiship(order):
 
          # 🔥 КРИТИЧНОЕ ЛОГИРОВАНИЕ: смотрим ВСЁ, что вернул ApiShip
         import json
-        print(f"🔥🔥🔥 ПОЛНЫЙ ОТВЕТ ApiShip.create_order():")
-        print(json.dumps(apiship_result, ensure_ascii=False, indent=2)[:3000])
-        print(f"🔥 Тип apiship_result: {type(apiship_result)}")
-        print(f"🔥 Ключи верхнего уровня: {list(apiship_result.keys()) if isinstance(apiship_result, dict) else 'не dict'}")
+        logger.info(f"🔥🔥🔥 ПОЛНЫЙ ОТВЕТ ApiShip.create_order():")
+        logger.info(json.dumps(apiship_result, ensure_ascii=False, indent=2)[:3000])
+        logger.info(f"🔥 Тип apiship_result: {type(apiship_result)}")
+        logger.info(f"🔥 Ключи верхнего уровня: {list(apiship_result.keys()) if isinstance(apiship_result, dict) else 'не dict'}")
         if isinstance(apiship_result, dict) and 'data' in apiship_result:
             data = apiship_result['data']
-            print(f"🔥 Тип data: {type(data)}")
-            print(f"🔥 Ключи data: {list(data.keys()) if isinstance(data, dict) else 'не dict'}")
+            logger.info(f"🔥 Тип data: {type(data)}")
+            logger.info(f"🔥 Ключи data: {list(data.keys()) if isinstance(data, dict) else 'не dict'}")
         
         if apiship_result.get("success"):
             apiship_order_id = str(apiship_result["data"]["orderId"])
             order.apiship_order_id = apiship_order_id
             order.ozon_tariff_id = tariff_id
+            order.save(update_fields=['apiship_order_id', 'ozon_tariff_id'])
             
-            # 🔥 ЗАПРАШИВАЕМ ДЕТАЛИ ЗАКАЗА У APISHIP (там есть splits и delivery_schema)
-            print(f"🔍 Запрашиваем детали заказа #{apiship_order_id} у ApiShip...")
-                        # 🔥 ЗАПРАШИВАЕМ ДЕТАЛИ ЗАКАЗА У APISHIP
-            logger.info(f"🔍 Запрашиваем детали заказа #{apiship_order_id} у ApiShip...")
-            details_result = apiship_client.get_order_details(apiship_order_id)
-            
-            delivery_schema = None
-            if details_result.get('success'):
-                details_data = details_result.get('data', {})
-                
-                # 🔥 ДЕТАЛЬНОЕ ЛОГИРОВАНИЕ ПОДОЗРИТЕЛЬНЫХ ПОЛЕЙ
-                import json
-                for key in ['extendedInfo', 'extraParams', 'plannedDeliveryDates', 'order']:
-                    value = details_data.get(key)
-                    if value is not None:
-                        logger.info(f"🔍 {key}: тип={type(value).__name__}, значение={json.dumps(value, ensure_ascii=False)[:500] if isinstance(value, (dict, list)) else str(value)[:200]}")
-                
-                delivery_schema = extract_delivery_schema(details_data)
-            else:
-                logger.warning(f"⚠️ Не удалось получить детали заказа: {details_result.get('error')}")
-            
-            # 🔥 FALLBACK: если схема не определилась — предполагаем FBS
-            if not delivery_schema:
-                delivery_schema = 'FBS'
-                logger.warning(f"⚠️ Схема не определилась для заказа #{order.pk}, используем FBS по умолчанию")
-            
-            order.delivery_schema = delivery_schema
-            print(f"🎯 Итоговая схема для заказа #{order.pk}: {delivery_schema}")
-            
-            order.save(update_fields=['apiship_order_id', 'ozon_tariff_id', 'delivery_schema'])
-            
-            # 🔥 ЛОГИРУЕМ ДЕЙСТВИЯ В ЗАВИСИМОСТИ ОТ СХЕМЫ
-            if delivery_schema == 'FBO':
-                logger.info(f"✅ Заказ #{order.pk}: FBO — Ozon доставит сам со своего склада. Везти в пункт приёма НЕ нужно.")
-            elif delivery_schema == 'FBS':
-                logger.info(f"✅ Заказ #{order.pk}: FBS — Нужно везти товар в пункт приёма Ozon.")
-            
-            return {
-                'success': True, 
-                'apiship_order_id': apiship_order_id, 
-                'error': None,
-                'delivery_schema': delivery_schema
-            }
+            logger.info(
+                f"✅ Заказ #{order.pk} успешно передан в ApiShip (Ozon), "
+                f"ID: {apiship_order_id}. "
+                f"Схему доставки (FBO/FBS) ApiShip определяет автоматически — "
+                f"проверьте в кабинете apiship.ru"
+            )
+            return {'success': True, 'apiship_order_id': apiship_order_id, 'error': None}
         else:
             error_msg = apiship_result.get('error')
             error_details = apiship_result.get('details')
@@ -584,109 +547,3 @@ def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Пет�
     except Exception as e:
         logger.exception(f"💥 Ошибка расчёта тарифов СДЭК: {e}")
         return {'success': False, 'tariffs': [], 'box_info': {}, 'error': str(e)}
-
-
-def extract_delivery_schema(apiship_result):
-    """
-    Извлекает схему доставки (FBO/FBS) из ответа ApiShip/Ozon.
-    Обрабатывает случай, когда splits приходит как СТРОКА JSON.
-    """
-    try:
-        import json
-        logger.info(f"🔍 extract_delivery_schema: тип данных = {type(apiship_result)}")
-        
-        # Логируем верхний уровень
-        if isinstance(apiship_result, dict):
-            logger.info(f"🔍 Ключи верхнего уровня: {list(apiship_result.keys())}")
-            for key, value in apiship_result.items():
-                logger.info(f"🔍   '{key}': тип={type(value).__name__}, значение={str(value)[:150]}")
-        
-        def _try_parse_json_string(s):
-            """Пытается распарсить строку как JSON"""
-            if not isinstance(s, str):
-                return None
-            s = s.strip()
-            if not (s.startswith('{') or s.startswith('[')):
-                return None
-            try:
-                return json.loads(s)
-            except (json.JSONDecodeError, ValueError):
-                return None
-        
-        def _find_schema(obj, depth=0, max_depth=15):
-            """Рекурсивно ищет delivery_schema, парсит строки JSON"""
-            if depth > max_depth:
-                return None
-            
-            # Если это строка — пробуем распарсить как JSON
-            if isinstance(obj, str):
-                parsed = _try_parse_json_string(obj)
-                if parsed is not None:
-                    logger.info(f"🔍 Парсим строку JSON на глубине {depth}")
-                    return _find_schema(parsed, depth + 1, max_depth)
-                return None
-            
-            if isinstance(obj, dict):
-                # Проверяем прямые ключи
-                for key in ['delivery_schema', 'deliverySchema', 'schemaCode', 'schema_code']:
-                    if key in obj:
-                        val = obj[key]
-                        if isinstance(val, str) and val.upper() in ('FBO', 'FBS'):
-                            logger.info(f"✅ Найдена схема '{val.upper()}' на глубине {depth}, ключ='{key}'")
-                            return val.upper()
-                
-                # Рекурсивный поиск по всем значениям
-                for k, v in obj.items():
-                    result = _find_schema(v, depth + 1, max_depth)
-                    if result:
-                        return result
-            
-            elif isinstance(obj, list):
-                for i, item in enumerate(obj):
-                    result = _find_schema(item, depth + 1, max_depth)
-                    if result:
-                        return result
-            
-            return None
-        
-        # 🔥 Ищем схему
-        schema = _find_schema(apiship_result)
-        if schema:
-            logger.info(f"🎯 Итоговая схема: {schema}")
-            return schema
-        
-        # 🔥 FALLBACK: ищем warehouse_id (его наличие = FBO)
-        def _find_warehouse(obj, depth=0):
-            if depth > 15:
-                return None
-            if isinstance(obj, str):
-                parsed = _try_parse_json_string(obj)
-                if parsed is not None:
-                    return _find_warehouse(parsed, depth + 1)
-                return None
-            if isinstance(obj, dict):
-                for key in ['warehouse_id', 'warehouseId']:
-                    if key in obj and obj[key]:
-                        return obj[key]
-                for v in obj.values():
-                    result = _find_warehouse(v, depth + 1)
-                    if result:
-                        return result
-            elif isinstance(obj, list):
-                for item in obj:
-                    result = _find_warehouse(item, depth + 1)
-                    if result:
-                        return result
-            return None
-        
-        warehouse_id = _find_warehouse(apiship_result)
-        if warehouse_id:
-            logger.info(f"🔍 Схема не найдена явно, но warehouse_id={warehouse_id} → предполагаем FBO")
-            return 'FBO'
-        
-        logger.warning(f"⚠️ Схема не найдена ни явно, ни по warehouse_id")
-        return None
-        
-    except Exception as e:
-        logger.exception(f"💥 Ошибка извлечения схемы: {e}")
-        return None
