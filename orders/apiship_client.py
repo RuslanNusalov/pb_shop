@@ -275,4 +275,29 @@ class ApiShipClient:
             logger.error(f"❌ ApiShip исключение при создании заказа: {e}")
             return {"success": False, "error": str(e)}
 
-    
+
+    def get_order_details(self, order_id):
+        """
+        Получает полную информацию о заказе ApiShip, включая splits и delivery_schema.
+        
+        Args:
+            order_id: ID заказа (число или строка)
+        
+        Returns:
+            dict: {'success': bool, 'data': dict, 'error': str|None}
+        """
+        try:
+            url = f"{self.base_url}/orders/{order_id}"
+            response = requests.get(url, headers=self._get_headers(), timeout=15)
+            
+            if response.status_code != 200:
+                logger.error(f"❌ ApiShip get_order_details HTTP {response.status_code}: {response.text[:500]}")
+                return {'success': False, 'data': {}, 'error': f'HTTP {response.status_code}'}
+            
+            data = response.json()
+            logger.info(f"📥 ApiShip get_order_details: ключи = {list(data.keys())}")
+            return {'success': True, 'data': data, 'error': None}
+            
+        except Exception as e:
+            logger.exception(f"💥 Ошибка получения деталей заказа: {e}")
+            return {'success': False, 'data': {}, 'error': str(e)}

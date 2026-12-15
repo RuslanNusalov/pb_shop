@@ -216,27 +216,25 @@ def send_order_to_apiship(order):
             order.apiship_order_id = apiship_order_id
             order.ozon_tariff_id = tariff_id
             
-            # 🔥 ОПРЕДЕЛЯЕМ СХЕМУ ИЗ ОТВЕТА APISHIP/OZON
-            delivery_schema = extract_delivery_schema(apiship_result)
+            # 🔥 ЗАПРАШИВАЕМ ДЕТАЛИ ЗАКАЗА У APISHIP (там есть splits и delivery_schema)
+            logger.info(f"🔍 Запрашиваем детали заказа #{apiship_order_id} у ApiShip...")
+            details_result = apiship_client.get_order_details(apiship_order_id)
             
-            if delivery_schema:
-                order.delivery_schema = delivery_schema
-                logger.info(f"🎯 Ozon выбрал схему: {delivery_schema} для заказа #{order.pk}")
+            delivery_schema = None
+            if details_result.get('success'):
+                details_data = details_result.get('data', {})
+                logger.info(f"📥 Детали заказа получены, ключи: {list(details_data.keys())}")
+                delivery_schema = extract_delivery_schema(details_data)
             else:
-                # 🔥 Если схема не определилась — пробуем определить по warehouse_id
-                data = apiship_result.get('data', {})
-                warehouse_id = data.get('warehouse_id') or data.get('warehouseId')
-                
-                if warehouse_id:
-                    # Если есть warehouse_id — скорее всего это FBO (товар на складе Ozon)
-                    delivery_schema = 'FBO'
-                    order.delivery_schema = delivery_schema
-                    logger.info(f"🎯 Схема не определена явно, но есть warehouse_id={warehouse_id}, предполагаем FBO для заказа #{order.pk}")
-                else:
-                    # По умолчанию FBS
-                    delivery_schema = 'FBS'
-                    order.delivery_schema = delivery_schema
-                    logger.warning(f"⚠️ Схема не определена для заказа #{order.pk}, используем FBS по умолчанию")
+                logger.warning(f"⚠️ Не удалось получить детали заказа: {details_result.get('error')}")
+            
+            # 🔥 FALLBACK: если схема не определилась — предполагаем FBS
+            if not delivery_schema:
+                delivery_schema = 'FBS'
+                logger.warning(f"⚠️ Схема не определилась для заказа #{order.pk}, используем FBS по умолчанию")
+            
+            order.delivery_schema = delivery_schema
+            logger.info(f"🎯 Итоговая схема для заказа #{order.pk}: {delivery_schema}")
             
             order.save(update_fields=['apiship_order_id', 'ozon_tariff_id', 'delivery_schema'])
             
@@ -245,8 +243,6 @@ def send_order_to_apiship(order):
                 logger.info(f"✅ Заказ #{order.pk}: FBO — Ozon доставит сам со своего склада. Везти в пункт приёма НЕ нужно.")
             elif delivery_schema == 'FBS':
                 logger.info(f"✅ Заказ #{order.pk}: FBS — Нужно везти товар в пункт приёма Ozon.")
-            else:
-                logger.warning(f"⚠️ Заказ #{order.pk}: схема не определена, проверьте вручную")
             
             return {
                 'success': True, 
@@ -583,83 +579,55 @@ def calculate_cdek_tariffs(cart, point_out_id, receiver_city="Санкт-Пет�
 
 def extract_delivery_schema(apiship_result):
     """
-    Извлекает схему доставки (FBO/FBS) из ответа ApiShip/Ozon.
-    Рекурсивно ищет поле delivery_schema/deliverySchema в любой глубине структуры.
+    Извлекает схему доставки (FBO/FBS) из ответа ApiShip.
+    Ожидает структуру с ключом 'splits' на верхнем уровне.
     """
     try:
         import json
-        print(f"🔍 extract_delivery_schema вызвана с типом: {type(apiship_result)}")
-        print(f"🔍 Полный apiship_result (первые 2000 символов):")
-        print(json.dumps(apiship_result, ensure_ascii=False, indent=2)[:2000])
-        print(f"🔍 Начинаем рекурсивный поиск схемы доставки...")
+        logger.info(f"🔍 Ищем схему в данных: тип={type(apiship_result)}")
         
-        # Ключи, в которых может быть схема
-        schema_keys = ['delivery_schema', 'deliverySchema', 'schema', 'schemaCode', 'schema_code']
-        
-        def _deep_search(obj, depth=0, max_depth=10):
-            """Рекурсивно ищет ключ схемы в любой глубине структуры"""
-            if depth > max_depth:
-                return None
-            if isinstance(obj, dict):
-                # Проверяем прямые ключи
-                for key in schema_keys:
-                    if key in obj:
-                        value = obj[key]
-                        if value and isinstance(value, str):
-                            upper_val = value.upper()
-                            if upper_val in ('FBO', 'FBS', 'MIX'):
-                                print(f"✅ Найдена схема '{upper_val}' на глубине {depth}, ключ: '{key}'")
-                                return upper_val
-                
-                # Ищем рекурсивно во всех значениях
-                for k, v in obj.items():
-                    result = _deep_search(v, depth + 1, max_depth)
-                    if result:
-                        return result
-            
-            elif isinstance(obj, list):
-                for i, item in enumerate(obj):
-                    result = _deep_search(item, depth + 1, max_depth)
-                    if result:
-                        return result
-            
+        if not isinstance(apiship_result, dict):
             return None
         
-        # Ищем в ответе
-        schema = _deep_search(apiship_result)
+        # ApiShip возвращает ответ Ozon в поле 'splits' на верхнем уровне
+        splits = apiship_result.get('splits', [])
+        if splits and isinstance(splits, list):
+            for i, split in enumerate(splits):
+                if isinstance(split, dict):
+                    schema = split.get('delivery_schema') or split.get('deliverySchema')
+                    if schema:
+                        logger.info(f"✅ Найдена схема '{schema}' в splits[{i}]")
+                        return str(schema).upper()
         
-        if schema:
-            print(f"🎯 Итоговая схема: {schema}")
-            return schema
-        
-        # 🔥 FALLBACK: если схема не найдена, ищем warehouse_id как маркер FBO
-        def _find_warehouse_id(obj, depth=0, max_depth=10):
-            if depth > max_depth:
+        # Fallback: ищем в любом месте рекурсивно
+        def _deep_search(obj, depth=0):
+            if depth > 10:
                 return None
             if isinstance(obj, dict):
-                for key in ['warehouse_id', 'warehouseId']:
-                    if key in obj and obj[key]:
-                        return obj[key]
+                for key in ['delivery_schema', 'deliverySchema', 'schemaCode']:
+                    if key in obj and isinstance(obj[key], str):
+                        val = obj[key].upper()
+                        if val in ('FBO', 'FBS'):
+                            return val
                 for v in obj.values():
-                    result = _find_warehouse_id(v, depth + 1, max_depth)
+                    result = _deep_search(v, depth + 1)
                     if result:
                         return result
             elif isinstance(obj, list):
                 for item in obj:
-                    result = _find_warehouse_id(item, depth + 1, max_depth)
+                    result = _deep_search(item, depth + 1)
                     if result:
                         return result
             return None
         
-        warehouse_id = _find_warehouse_id(apiship_result)
-        if warehouse_id:
-            print(f"🔍 Схема не найдена явно, но warehouse_id={warehouse_id} → предполагаем FBO")
-            return 'FBO'
+        schema = _deep_search(apiship_result)
+        if schema:
+            logger.info(f"✅ Найдена схема '{schema}' рекурсивно")
+            return schema
         
-        print(f"⚠️ Схема не найдена ни в явном виде, ни по warehouse_id")
+        logger.warning(f"⚠️ Схема не найдена в данных")
         return None
         
     except Exception as e:
-        print(f"💥 Ошибка извлечения схемы доставки: {e}")
-        logger.exception("Traceback:")
+        logger.exception(f"💥 Ошибка извлечения схемы: {e}")
         return None
