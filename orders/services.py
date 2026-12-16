@@ -128,7 +128,6 @@ def send_order_to_apiship(order):
             logger.error(f"❌ {error_msg}")
             return {'success': False, 'error': error_msg, 'apiship_order_id': None}
         
-        # 🔥 Убираем тарифы до постамата — работаем только с обычными ПВЗ
         pvz_tariffs = [
             t for t in available_tariffs 
             if 'постамат' not in t.get('tariffName', '').lower()
@@ -170,6 +169,8 @@ def send_order_to_apiship(order):
                 "tariffId": int(tariff_id),
                 "weight": int(box_weight),
                 "pointOutId": point_id_int,
+                "schemaCode": "MIX",
+                "warehouseId": int(getattr(settings, 'OZON_WAREHOUSE_ID', 1020005036570360)),
             },
             "cost": {
                 "assessedCost": assessed_cost_str,
@@ -229,20 +230,57 @@ def send_order_to_apiship(order):
             logger.info(f"✅ Заказ #{order.pk} передан в ApiShip (Ozon), ID: {apiship_order_id}")
             return {'success': True, 'apiship_order_id': apiship_order_id, 'error': None}
         else:
-            error_msg = apiship_result.get('error')
-            error_details = apiship_result.get('details')
+            error_msg = apiship_result.get('error', '')
+            error_details = apiship_result.get('details', '')
+            
+            # 🔥 ПАРСИМ ЧЕЛОВЕЧЕСКИЕ ОШИБКИ ОТ OZON
+            friendly_error = f"{error_msg}: {error_details}"
+            is_out_of_stock = 'OUT_OF_STOCK' in str(error_msg) + str(error_details)
+            
+            if is_out_of_stock:
+                import re
+                sku_match = re.search(r'артикул\s+(\d+)', str(error_msg) + str(error_details))
+                sku = sku_match.group(1) if sku_match else 'неизвестен'
+                
+                friendly_error = (
+                    f"⚠️ ТОВАР ЗАКОНЧИЛСЯ НА СКЛАДЕ OZON\n"
+                    f"   SKU: {sku}\n"
+                    f"   Решение: пополнить остатки в seller.ozon.ru → FBO → Остатки\n"
+                    f"   Или отменить заказ и вернуть деньги клиенту"
+                )
+                
+                # 🔥 МЕНЯЕМ СТАТУС ЗАКАЗА НА "ОШИБКА ДОСТАВКИ"
+                order.status = 'delivery_error'
+                order.special_instructions = (
+                    (order.special_instructions or '') + 
+                    f"\n\n❌ ОШИБКА ДОСТАВКИ: {friendly_error}"
+                ).strip()
+                order.save(update_fields=['status', 'special_instructions'])
+                
+                logger.error(f"📦 OUT_OF_STOCK для заказа #{order.pk}: SKU={sku}")
+            
+            elif 'тариф' in str(error_msg).lower() or 'tariff' in str(error_msg).lower():
+                friendly_error = (
+                    f"⚠️ Нет подходящего тарифа для ПВЗ {point_id_int}\n"
+                    f"   Возможные причины: ПВЗ закрыт, тариф устарел, Ozon недоступен\n"
+                    f"   Решение: выбрать другой ПВЗ или повторить позже"
+                )
             
             logger.error(
                 f"❌ ApiShip ошибка для заказа #{order.pk}:\n"
                 f"  ПВЗ: {point_id_int}\n"
-                f"  Тариф: {tariff_id}\n"
-                f"  Вес: {box_weight}г\n"
-                f"  Габариты: {box_length}×{box_width}×{box_height}см\n"
+                f"  Тариф: {tariff_id} ({tariff_name})\n"
                 f"  Товары: {[item['articul'] for item in order_items_for_api]}\n"
                 f"  Ошибка: {error_msg}\n"
                 f"  Детали: {error_details}"
             )
-            return {'success': False, 'apiship_order_id': None, 'error': f"{error_msg}: {error_details}"}
+            
+            return {
+                'success': False, 
+                'apiship_order_id': None, 
+                'error': friendly_error,
+                'error_code': 'OUT_OF_STOCK' if is_out_of_stock else None
+            }
             
     except Exception as e:
         logger.exception(f"💥 Критическая ошибка при отправке заказа #{order.pk} в ApiShip: {e}")

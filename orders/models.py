@@ -21,6 +21,7 @@ class Order(models.Model):
         ('pending', 'Ожидает оплаты'),
         ('paid', 'Оплачен (в обработке)'),
         ('processing', 'Сборка заказа'),
+        ('delivery_error', 'Ошибка доставки'),
         ('shipped', 'Отправлен'),
         ('delivered', 'Доставлен'),
         ('cancelled', 'Отменён'),
