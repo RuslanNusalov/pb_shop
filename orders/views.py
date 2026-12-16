@@ -4,7 +4,7 @@ import re
 from decimal import Decimal
 
 from django.conf import settings
-from django.contrib import messages  # ✅ ДОБАВЛЕНО
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.cache import cache
@@ -12,7 +12,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F, Sum
 from django.http import HttpResponse
-from django.shortcuts import (  # ✅ ДОБАВЛЕНО get_object_or_404
+from django.shortcuts import (
     get_object_or_404,
     redirect,
     render,
@@ -26,13 +26,6 @@ from django.views.generic import DetailView, View
 
 from cart.models import Cart, PromoCode
 from cart.views import CartMixin
-from main.dimensions_config import (
-    CATEGORY_DIMENSIONS,
-    CLOTHING_COMPRESSION_RATIO,
-    DEFAULT_DIMENSIONS,
-    MIN_PACKAGE_HEIGHT_CM,
-    PACKAGING_WEIGHT_GRAMS,
-)
 from main.mixins import WishlistContextMixin
 from main.models import ProductSize
 
@@ -43,8 +36,6 @@ from .models import Order, OrderItem
 logger = logging.getLogger(__name__)
 
 PVZ_PAGE_SIZE = 30
-#OZON_TEST_WAREHOUSE_ID = getattr(settings, 'OZON_TEST_WAREHOUSE_ID', '')
-#OZON_TEST_SKU = getattr(settings, 'OZON_TEST_SKU', '')
 
 
 @method_decorator(login_required(login_url=reverse_lazy('users:login')), name='dispatch')
@@ -436,7 +427,7 @@ def ozon_delivery_checkout(request):
         logger.error(f"Ошибка расчёта ApiShip: {response_data['error']}")
         return HttpResponse(f"<p class='text-red-500 text-xs'>⚠️ {response_data['error']}</p>")
 
-        # ApiShip /calculator: тарифы в deliveryToPoint / deliveryToDoor
+    # ApiShip /calculator: тарифы в deliveryToPoint / deliveryToDoor
     tariffs = []
     for block in response_data.get('deliveryToPoint', []):
         if block.get('providerKey') == 'ozonlog':
@@ -447,8 +438,18 @@ def ozon_delivery_checkout(request):
             "<p class='text-yellow-600 text-xs'>ℹ️ Доставка в этот пункт недоступна. Выберите другой.</p>"
         )
 
-    # Берём самый дешёвый доступный тариф
-    tariff = min(tariffs, key=lambda t: t.get('deliveryCost') or 10**9)
+    pvz_tariffs = [
+        t for t in tariffs 
+        if 'постамат' not in t.get('tariffName', '').lower()
+    ]
+    
+    if not pvz_tariffs:
+        return HttpResponse(
+            "<p class='text-yellow-600 text-xs'>ℹ️ Доставка в этот пункт недоступна. Выберите другой.</p>"
+        )
+    
+    # Берем самый дешевый тариф из оставшихся
+    tariff = min(pvz_tariffs, key=lambda t: float(t.get('deliveryCost') or float('inf')))
 
     cost = tariff.get('deliveryCost') or tariff.get('deliveryCostOriginal') or 0
     days_min = tariff.get('daysMin')
@@ -461,7 +462,10 @@ def ozon_delivery_checkout(request):
     else:
         delivery_time = "уточняется"
 
-    logger.info(f"✅ ApiShip расчёт: cost={cost}, time={delivery_time}, tariffId={tariff.get('tariffId')}")
+    tariff_id = tariff.get('tariffId')
+    tariff_name = tariff.get('tariffName', 'Без названия')
+    
+    logger.info(f"✅ Ozon расчёт (без постаматов): cost={cost}₽, time={delivery_time}, tariffId={tariff_id}, тариф='{tariff_name}', ПВЗ={map_point_id}")
 
     return render(request, 'orders/partials/ozon_delivery_cost.html', {
         'cost': cost,
