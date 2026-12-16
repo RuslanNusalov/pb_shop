@@ -127,12 +127,12 @@ class OrderAdmin(admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         if obj and obj.pk:
-            return self.readonly_fields + (
+            return list(self.readonly_fields) + [
                 'user', 'first_name', 'last_name', 'email', 'phone',
                 'address', 'city', 'region', 'postal_code', 'special_instructions',
                 'subtotal', 'promo_discount', 'total', 'promo_code',
                 'delivery_method', 'delivery_provider', 'delivery_cost'
-            )
+            ]
         return self.readonly_fields
 
     @admin.display(description='ФИО', ordering='last_name')
