@@ -80,7 +80,7 @@ set_fbs.short_description = '🏷️ Пометить как FBS (везти с�
 class OrderAdmin(admin.ModelAdmin):
     list_display = [
         'pk', 'user', 'full_name', 'status', 
-        'delivery_method', 'delivery_schema_badge', 'delivery_provider',  # ✅ Бейдж вместо текста
+        'delivery_method', 'delivery_schema_badge', 'delivery_provider',
         'total', 'payment_deadline_display', 'created_at'
     ]
     list_filter = ('status', 'delivery_method', 'delivery_provider', 'delivery_schema', 'created_at', 'promo_code')
@@ -145,16 +145,36 @@ class OrderAdmin(admin.ModelAdmin):
             return mark_safe('<span style="background:#fef3c7; color:#92400e; padding:2px 8px; border-radius:4px; font-weight:bold;">FBS</span>')
         return mark_safe('<span style="color:#9ca3af;">—</span>')
 
-    @admin.display(description='Срок оплаты')
+    @admin.display(description='⏱ ТАЙМЕР')
     def payment_deadline_display(self, obj):
-        if obj.status == 'cancelled':
-            return mark_safe('<span style="color: #9ca3af;">❌ Отменён</span>')
-        if obj.status == 'paid':
-            return mark_safe('<span style="color: #16a34a;">✅ Оплачен</span>')
-        if obj.status in ('shipped', 'delivered'):
-            return mark_safe('<span style="color: #6b7280;">—</span>')
-        if hasattr(obj, 'expires_at') and obj.expires_at:
-            if obj.expires_at < timezone.now():
-                return mark_safe('<span style="color: #dc2626; font-weight: bold;">⚠️ Просрочен</span>')
-            return mark_safe('<span style="color: #16a34a;">✅ Активен</span>')
-        return mark_safe('<span style="color: #9ca3af;">—</span>')
+        """
+        Обратный отсчёт до истечения срока оплаты.
+        Только для pending — для остальных прочерк.
+        """
+        if obj.status != 'pending':
+            return mark_safe('<span style="color:#9ca3af;">—</span>')
+        
+        if not obj.expires_at:
+            return mark_safe('<span style="color:#9ca3af;">нет срока</span>')
+        
+        remaining = obj.expires_at - timezone.now()
+        
+        if remaining.total_seconds() <= 0:
+            hours_over = abs(int(remaining.total_seconds() // 3600))
+            return mark_safe(
+                f'<span style="color:#dc2626;font-weight:bold;">⚠️ +{hours_over}ч (cron?)</span>'
+            )
+        
+        hours = int(remaining.total_seconds() // 3600)
+        minutes = int((remaining.total_seconds() % 3600) // 60)
+        
+        if hours > 12:
+            color = '#16a34a'
+        elif hours > 2:
+            color = '#ca8a04'
+        else:
+            color = '#dc2626'
+        
+        return mark_safe(
+            f'<span style="color:{color};font-weight:bold;">⏱ {hours}ч {minutes}м</span>'
+        )
