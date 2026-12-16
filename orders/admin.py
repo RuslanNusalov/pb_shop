@@ -119,10 +119,6 @@ class OrderAdmin(admin.ModelAdmin):
             'classes': ('collapse',),
             'description': 'Технические поля интеграции с ApiShip/Ozon/СДЭК. Схема доставки (FBO/FBS) определяется автоматически, но может быть изменена вручную.'
         }),
-        ('Системные поля', {
-            'fields': ('created_at', 'updated_at'),
-            'classes': ('collapse',)
-        }),
     )
 
     def get_readonly_fields(self, request, obj=None):
