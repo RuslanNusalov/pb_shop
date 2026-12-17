@@ -202,3 +202,8 @@ ROBOKASSA_PASSWORD2 = os.getenv('ROBOKASSA_PASSWORD2', '')  # Для серве�
 ROBOKASSA_TEST_MODE = os.getenv('ROBOKASSA_TEST_MODE', '1') == '1'
 ROBOKASSA_HASH_ALGO = os.getenv('ROBOKASSA_HASH_ALGO', 'sha256').lower()  # md5 или sha256
 ROBOKASSA_BASE_URL = 'https://auth.robokassa.ru/Merchant/Index.aspx'
+
+# Настройки для чеков Robokassa (54-ФЗ)
+ROBOKASSA_RECEIPT_SNO = os.getenv('ROBOKASSA_RECEIPT_SNO', 'usn_income')  # osn | usn_income | usn_income_outcome | patent | esn
+ROBOKASSA_RECEIPT_TAX = os.getenv('ROBOKASSA_RECEIPT_TAX', 'none')  # none | vat0 | vat10 | vat20 | vat110 | vat120
+ROBOKASSA_RECEIPT_ENABLED = os.getenv('ROBOKASSA_RECEIPT_ENABLED', 'True').lower() == 'true'
