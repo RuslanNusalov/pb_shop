@@ -39,10 +39,24 @@
             <p class="text-sm text-gray-700 mt-1">📞 {{ order.phone }}</p>
         </div>
 
-        <a href="{{ payment_url }}" 
-           class="block w-full bg-black text-white text-center py-4 px-6 font-bold hover:bg-gray-800 transition-colors rounded-sm">
-            ОПЛАТИТЬ ₽{{ order.total|floatformat:0 }}
-        </a>
+        <form method="POST" action="{{ payment_url }}" id="robokassa-form">
+            <input type="hidden" name="MerchantLogin" value="{{ merchant_login }}">
+            <input type="hidden" name="OutSum" value="{{ out_sum }}">
+            <input type="hidden" name="InvId" value="{{ inv_id }}">
+            <input type="hidden" name="SignatureValue" value="{{ signature }}">
+            <input type="hidden" name="SuccessURL" value="{{ success_url }}">
+            <input type="hidden" name="FailURL" value="{{ fail_url }}">
+            <input type="hidden" name="ResultURL" value="{{ result_url }}">
+            <input type="hidden" name="IsTest" value="0">
+            <input type="hidden" name="Culture" value="ru">
+            {% if receipt_encoded %}
+            <input type="hidden" name="Receipt" value="{{ receipt_encoded }}">
+            {% endif %}
+            
+            <button type="submit" class="btn btn-primary">
+                Перейти к оплате {{ out_sum }} ₽
+            </button>
+        </form>
 
         <p class="text-xs text-gray-500 text-center mt-4">
             Нажимая кнопку, вы перейдёте на защищённую страницу оплаты Robokassa
@@ -50,3 +64,10 @@
     </div>
 </main>
 {% endblock %}
+
+<script>
+    // Автоотправка формы через 2 секунды (опционально)
+    setTimeout(function() {
+        document.getElementById('robokassa-form').submit();
+    }, 2000);
+</script>

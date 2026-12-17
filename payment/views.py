@@ -1,5 +1,7 @@
+import hashlib
 import logging
 from decimal import Decimal
+from urllib.parse import quote
 
 from django.conf import settings
 from django.contrib import messages
@@ -11,6 +13,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from orders.models import Order
+from payment.receipt import build_receipt, receipt_to_url_param
 
 from .models import Payment
 from .robokassa import generate_signature, get_payment_url
@@ -18,46 +21,59 @@ from .robokassa import generate_signature, get_payment_url
 logger = logging.getLogger(__name__)
 
 
-@login_required
+
+@login_required(login_url='users:login')  # 🔥 Требуется авторизация
 def payment_instructions(request, order_id):
-    """
-    Страница с инструкциями по оплате и кнопкой "Перейти к оплате".
-    Сюда редиректит checkout после создания заказа.
-    """
-    order = get_object_or_404(Order, pk=order_id)
-
-    # Проверка прав: только владелец заказа или админ
-    if order.user != request.user and not request.user.is_staff:
-        return HttpResponse('Доступ запрещён', status=403)
-
-    # Заказ уже оплачен — отправляем на страницу заказа
-    if order.status not in ('pending',):
-        messages.info(request, f'Заказ №{order.pk} уже обработан (статус: {order.get_status_display()}).')
+    # 🔥 1. Заказ должен принадлежать текущему пользователю
+    order = get_object_or_404(Order, pk=order_id, user=request.user)
+    
+    # 🔥 2. Проверка статуса — только pending можно оплатить
+    if order.status != 'pending':
+        messages.error(request, f'Заказ #{order.pk} нельзя оплатить (статус: {order.get_status_display()})')
         return redirect('orders:order_detail', order_id=order.pk)
-
-    # Срок оплаты истёк
-    if order.is_expired:
+    
+    # 🔥 3. Проверка срока оплаты
+    if order.expires_at and order.expires_at < timezone.now():
+        messages.error(request, f'Срок оплаты заказа #{order.pk} истёк')
         order.status = 'expired'
         order.save(update_fields=['status'])
-        messages.error(request, 'Срок оплаты заказа истёк. Пожалуйста, оформите заказ заново.')
         return redirect('orders:order_detail', order_id=order.pk)
-
-    # Создаём или получаем запись об оплате
-    payment, created = Payment.objects.get_or_create(
-        order=order,
-        defaults={
-            'robokassa_invoice_id': f"PB-{order.pk}",
-            'amount': order.total,
-        }
-    )
-
-    payment_url = get_payment_url(order)
-
-    return render(request, 'payment/instructions.html', {
+    
+    # 🔥 4. Проверка корзины (на всякий случай)
+    if not order.items.exists():
+        messages.error(request, f'Заказ #{order.pk} не содержит товаров')
+        return redirect('orders:order_detail', order_id=order.pk)
+    
+    out_sum = str(order.total)
+    inv_id = str(order.pk)
+    
+    # 🔥 Формируем Receipt
+    receipt = build_receipt(order)
+    receipt_encoded = receipt_to_url_param(receipt) if receipt else None
+    
+    # 🔥 Подпись С УЧЁТОМ Receipt (если есть)
+    if receipt_encoded:
+        signature_value = f"{settings.ROBOKASSA_LOGIN}:{out_sum}:{inv_id}:{receipt_encoded}:{settings.ROBOKASSA_PASSWORD1}"
+    else:
+        signature_value = f"{settings.ROBOKASSA_LOGIN}:{out_sum}:{inv_id}:{settings.ROBOKASSA_PASSWORD1}"
+    
+    signature = hashlib.md5(signature_value.encode('utf-8')).hexdigest()
+    
+    # 🔥 POST-форма вместо GET-ссылки (требование Robokassa для Receipt)
+    context = {
         'order': order,
-        'payment': payment,
-        'payment_url': payment_url,
-    })
+        'payment_url': settings.ROBOKASSA_URL,
+        'merchant_login': settings.ROBOKASSA_LOGIN,
+        'out_sum': out_sum,
+        'inv_id': inv_id,
+        'signature': signature,
+        'receipt_encoded': receipt_encoded,
+        'success_url': request.build_absolute_uri('/payment/success/'),
+        'fail_url': request.build_absolute_uri('/payment/fail/'),
+        'result_url': request.build_absolute_uri('/payment/robokassa/result/'),
+    }
+    
+    return render(request, 'payment/instructions.html', context)
 
 
 @csrf_exempt
