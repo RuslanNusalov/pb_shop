@@ -207,3 +207,4 @@ ROBOKASSA_BASE_URL = 'https://auth.robokassa.ru/Merchant/Index.aspx'
 ROBOKASSA_RECEIPT_SNO = os.getenv('ROBOKASSA_RECEIPT_SNO', 'usn_income')  # osn | usn_income | usn_income_outcome | patent | esn
 ROBOKASSA_RECEIPT_TAX = os.getenv('ROBOKASSA_RECEIPT_TAX', 'none')  # none | vat0 | vat10 | vat20 | vat110 | vat120
 ROBOKASSA_RECEIPT_ENABLED = os.getenv('ROBOKASSA_RECEIPT_ENABLED', 'True').lower() == 'true'
+

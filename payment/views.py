@@ -62,7 +62,7 @@ def payment_instructions(request, order_id):
     # 🔥 POST-форма вместо GET-ссылки (требование Robokassa для Receipt)
     context = {
         'order': order,
-        'payment_url': settings.ROBOKASSA_URL,
+        'payment_url': settings.ROBOKASSA_BASE_URL,
         'merchant_login': settings.ROBOKASSA_LOGIN,
         'out_sum': out_sum,
         'inv_id': inv_id,
