@@ -24,22 +24,22 @@ logger = logging.getLogger(__name__)
 
 @login_required(login_url='users:login')  # 🔥 Требуется авторизация
 def payment_instructions(request, order_id):
-    # 🔥 1. Заказ должен принадлежать текущему пользователю
+    # 1. Заказ должен принадлежать текущему пользователю
     order = get_object_or_404(Order, pk=order_id, user=request.user)
     
-    # 🔥 2. Проверка статуса — только pending можно оплатить
+    # 2. Проверка статуса — только pending можно оплатить
     if order.status != 'pending':
         messages.error(request, f'Заказ #{order.pk} нельзя оплатить (статус: {order.get_status_display()})')
         return redirect('orders:order_detail', order_id=order.pk)
     
-    # 🔥 3. Проверка срока оплаты
+    # 3. Проверка срока оплаты
     if order.expires_at and order.expires_at < timezone.now():
         messages.error(request, f'Срок оплаты заказа #{order.pk} истёк')
         order.status = 'expired'
         order.save(update_fields=['status'])
         return redirect('orders:order_detail', order_id=order.pk)
     
-    # 🔥 4. Проверка корзины (на всякий случай)
+    # 4. Проверка корзины (на всякий случай)
     if not order.items.exists():
         messages.error(request, f'Заказ #{order.pk} не содержит товаров')
         return redirect('orders:order_detail', order_id=order.pk)
@@ -47,11 +47,11 @@ def payment_instructions(request, order_id):
     out_sum = str(order.total)
     inv_id = str(order.pk)
     
-    # 🔥 Формируем Receipt
+    # Формируем Receipt
     receipt = build_receipt(order)
     receipt_encoded = receipt_to_url_param(receipt) if receipt else None
     
-    # 🔥 Подпись С УЧЁТОМ Receipt (если есть)
+    # Подпись С УЧЁТОМ Receipt (если есть)
     if receipt_encoded:
         signature_value = f"{settings.ROBOKASSA_LOGIN}:{out_sum}:{inv_id}:{receipt_encoded}:{settings.ROBOKASSA_PASSWORD1}"
     else:
@@ -59,7 +59,7 @@ def payment_instructions(request, order_id):
     
     signature = hashlib.md5(signature_value.encode('utf-8')).hexdigest()
     
-    # 🔥 POST-форма вместо GET-ссылки (требование Robokassa для Receipt)
+    # POST-форма вместо GET-ссылки (требование Robokassa для Receipt)
     context = {
         'order': order,
         'payment_url': settings.ROBOKASSA_BASE_URL,
