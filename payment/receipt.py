@@ -90,8 +90,9 @@ def build_receipt(order):
         })
 
     # 4. Проверка суммы позиций = total заказа
-    items_total = sum(item["sum"] for item in items)
-    order_total = float(order.total)
+    items_total = round(sum(item["sum"] for item in items), 2)
+    order_total = round(float(order.total), 2)
+    logger.info(f"🧾 Receipt сумма: items={items_total}, order.total={order_total}, diff={items_total - order_total}")
 
     if abs(items_total - order_total) > 0.01 and items:
         diff = round(order_total - items_total, 2)
@@ -113,16 +114,14 @@ def receipt_raw_json(receipt):
 
 def receipt_for_signature(receipt):
     """
-    URL-кодированный JSON — ТОЛЬКО для расчёта подписи.
-    По документации Robokassa: перед добавлением в строку подписи
-    значение Receipt нужно URL-кодировать.
+    URL-кодированный JSON для подписи.
+    Важно: quote_plus кодирует пробел как '+', а quote — как '%20'.
+    Robokassa при SHA256 ожидает %20 (обычный quote), но с полным
+    набором зарезервированных символов.
     """
-    return quote(receipt_raw_json(receipt), safe='')
-
-
-# =============================================================================
-# LEGACY: для обратной совместимости (если где-то ещё используется)
-# =============================================================================
+    raw = receipt_raw_json(receipt)
+    # Полное кодирование: не оставляем никаких safe-символов
+    return quote(raw, safe='')
 
 def receipt_to_url_param(receipt):
     """Старое название — теперь алиас на receipt_for_signature."""
