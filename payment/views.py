@@ -60,18 +60,14 @@ def payment_instructions(request, order_id):
     receipt = build_receipt(order)
 
     if receipt:
-        # Сырой JSON — в скрытое поле формы (браузер сам закодирует при POST)
-        receipt_field_value = receipt_raw_json(receipt)
-        # URL-кодированный JSON — ТОЛЬКО для расчёта подписи
-        receipt_sig_part = receipt_for_signature(receipt)
+        # Одно и то же закодированное значение — и в поле формы, и в подпись
+        receipt_value = receipt_for_signature(receipt)   # URL-encoded
         signature_value = (
             f"{settings.ROBOKASSA_LOGIN}:{out_sum}:{inv_id}:"
-            f"{receipt_sig_part}:{settings.ROBOKASSA_PASSWORD1}"
+            f"{receipt_value}:{settings.ROBOKASSA_PASSWORD1}"
         )
-        print(f"🧾 Receipt sig string: {signature_value[:200]}...")
-        print(f"🧾 Receipt raw len={len(receipt_field_value)}, enc len={len(receipt_sig_part)}")
     else:
-        receipt_field_value = None
+        receipt_value = None
         signature_value = (
             f"{settings.ROBOKASSA_LOGIN}:{out_sum}:{inv_id}:"
             f"{settings.ROBOKASSA_PASSWORD1}"
@@ -81,12 +77,12 @@ def payment_instructions(request, order_id):
 
     context = {
         'order': order,
-        'payment_url': settings.ROBOKASSA_BASE_URL,
+        'payment_url': settings.ROBOKASSA_URL,
         'merchant_login': settings.ROBOKASSA_LOGIN,
         'out_sum': out_sum,
         'inv_id': inv_id,
         'signature': signature,
-        'receipt_field_value': receipt_field_value,  # сырой JSON
+        'receipt_field_value': receipt_value,   # ✅ теперь закодированное
         'success_url': 'https://spbpb.ru/payment/success/',
         'fail_url': 'https://spbpb.ru/payment/fail/',
         'result_url': 'https://spbpb.ru/payment/robokassa/result/',
