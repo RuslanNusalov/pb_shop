@@ -59,8 +59,8 @@
             <input type="hidden" name="FailURL" value="{{ fail_url }}">
             <input type="hidden" name="ResultURL" value="{{ result_url }}">
             <input type="hidden" name="Culture" value="ru">
-            {% if receipt_encoded %}
-            <input type="hidden" name="Receipt" value="{{ receipt_encoded }}">
+            {% if receipt_field_value %}
+            <input type="hidden" name="Receipt" value="{{ receipt_field_value }}">
             {% endif %}
             
             <button type="submit" id="pay-btn"

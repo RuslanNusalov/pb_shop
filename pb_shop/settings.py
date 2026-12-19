@@ -199,6 +199,7 @@ APISHIP_SENDER_CITY = os.getenv('APISHIP_SENDER_CITY', '')
 ROBOKASSA_LOGIN = os.getenv('ROBOKASSA_LOGIN', '')
 ROBOKASSA_PASSWORD1 = os.getenv('ROBOKASSA_PASSWORD1', '')  # Для клиента
 ROBOKASSA_PASSWORD2 = os.getenv('ROBOKASSA_PASSWORD2', '')  # Для сервера
+ROBOKASSA_PASSWORD3 = os.getenv('ROBOKASSA_PASSWORD3', '')  # SuccessURL/FailURL
 ROBOKASSA_TEST_MODE = os.getenv('ROBOKASSA_TEST_MODE', '1') == '1'
 ROBOKASSA_HASH_ALGO = os.getenv('ROBOKASSA_HASH_ALGO', 'sha256').lower()  # md5 или sha256
 ROBOKASSA_BASE_URL = 'https://auth.robokassa.ru/Merchant/Index.aspx'
