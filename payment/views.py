@@ -85,9 +85,9 @@ def payment_instructions(request, order_id):
         'inv_id': inv_id,
         'signature': signature,
         'receipt_field_value': receipt_field_value,  # сырой JSON
-        'success_url': request.build_absolute_uri('/payment/success/'),
-        'fail_url': request.build_absolute_uri('/payment/fail/'),
-        'result_url': request.build_absolute_uri('/payment/robokassa/result/'),
+        'success_url': 'https://spbpb.ru/payment/success/',
+        'fail_url': 'https://spbpb.ru/payment/fail/',
+        'result_url': 'https://spbpb.ru/payment/robokassa/result/',
         'is_test': '1' if getattr(settings, 'ROBOKASSA_TEST_MODE', False) else '0',
     }
 
