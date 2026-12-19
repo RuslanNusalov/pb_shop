@@ -75,7 +75,7 @@ def payment_instructions(request, order_id):
             f"{settings.ROBOKASSA_PASSWORD1}"
         )
 
-    signature = hashlib.md5(signature_value.encode('utf-8')).hexdigest()
+    signature = hashlib.sha256(signature_value.encode('utf-8')).hexdigest()
 
     context = {
         'order': order,
