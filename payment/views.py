@@ -68,8 +68,8 @@ def payment_instructions(request, order_id):
             f"{settings.ROBOKASSA_LOGIN}:{out_sum}:{inv_id}:"
             f"{receipt_sig_part}:{settings.ROBOKASSA_PASSWORD1}"
         )
-        logger.debug(f"🧾 Receipt sig string: {signature_value[:200]}...")
-        logger.debug(f"🧾 Receipt raw len={len(receipt_field_value)}, enc len={len(receipt_sig_part)}")
+        print(f"🧾 Receipt sig string: {signature_value[:200]}...")
+        print(f"🧾 Receipt raw len={len(receipt_field_value)}, enc len={len(receipt_sig_part)}")
     else:
         receipt_field_value = None
         signature_value = (
